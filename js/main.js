@@ -2,7 +2,6 @@
   const $ = (s) => document.querySelector(s);
   const T = window.TRACKS || [];
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-  const fmt = (ms) => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 
   $("#yr").textContent = new Date().getFullYear();
 
@@ -32,22 +31,19 @@
   let cur = -1, playing = false, dur = 0, ready = false, pendingPlay = false;
 
   const ui = {
-    title: $("#npTitle"), meta: $("#npMeta"),
-    bar: $("#bar"), knob: $("#knob"), cur: $("#tCur"), dur: $("#tDur"), play: $("#playBtn"),
+    title: $("#npTitle"), ring: $("#ring"), play: $("#playBtn"),
   };
 
   function setPlaying(p) {
     playing = p;
     ui.play.classList.toggle("playing", p);
-    ui.play.setAttribute("aria-label", p ? "Pause" : "Play");
+    ui.play.setAttribute("aria-label", (p ? "Pause" : "Play") + (cur >= 0 ? ` ${T[cur].title}` : ""));
     emit("player:state", { playing: p });
   }
 
   function showTrack(i) {
     const t = T[i];
     ui.title.textContent = t.title;
-    ui.meta.textContent = t.year;
-    ui.dur.textContent = t.duration; ui.cur.textContent = "0:00";
     setProgress(0);
     document.querySelectorAll("#trackList button").forEach((b, j) => b.setAttribute("aria-current", j === i));
   }
@@ -62,7 +58,7 @@
     ready = false; pendingPlay = autoplay;
     W.load(`https://api.soundcloud.com/tracks/${T[cur].id}`, {
       auto_play: autoplay, show_artwork: false, visual: false,
-      callback: () => { ready = true; W.setVolume(+$("#vol").value); W.getDuration((d) => { dur = d; ui.dur.textContent = fmt(d); }); if (pendingPlay) W.play(); loadWave(cur); },
+      callback: () => { ready = true; W.getDuration((d) => (dur = d)); if (pendingPlay) W.play(); loadWave(cur); },
     });
   }
 
@@ -91,8 +87,7 @@
 
   function setProgress(f) {
     f = Math.max(0, Math.min(1, f));
-    const pct = f * 100 + "%";
-    ui.bar.style.width = pct; ui.knob.style.left = pct;
+    ui.ring.style.strokeDashoffset = 1 - f;
     emit("player:progress", { f, dur });
   }
 
@@ -102,7 +97,6 @@
     W.bind(SC.Widget.Events.FINISH, () => { setPlaying(false); load(cur + 1); });
     W.bind(SC.Widget.Events.PLAY_PROGRESS, (e) => {
       if (dur) setProgress(e.currentPosition / dur);
-      ui.cur.textContent = fmt(e.currentPosition);
     });
   }
 
@@ -117,15 +111,6 @@
   });
 
   ui.play.onclick = toggle;
-  $("#nextBtn").onclick = () => load(cur + 1);
-  $("#prevBtn").onclick = () => load(cur - 1);
-  $("#vol").oninput = (e) => W && W.setVolume(+e.target.value);
-  $("#progress").onclick = (e) => {
-    if (!W || !dur) return;
-    const r = e.currentTarget.getBoundingClientRect();
-    const f = (e.clientX - r.left) / r.width;
-    W.seekTo(f * dur); setProgress(f);
-  };
   addEventListener("keydown", (e) => {
     if (e.code === "Space" && !/INPUT|TEXTAREA|BUTTON/.test(document.activeElement.tagName) && !document.activeElement.closest(".frame")) { e.preventDefault(); toggle(); }
   });
@@ -149,6 +134,10 @@
   // (the wipe is on the inner .wipe: Chrome ignores fully clip-path-hidden targets)
   const wallIO = new IntersectionObserver((es) => es.forEach((x) => x.isIntersecting && (x.target.classList.add("shown"), wallIO.unobserve(x.target))), { threshold: 0.15 });
   document.querySelectorAll("#wall .frame").forEach((f) => wallIO.observe(f));
+  // once the page has loaded, fetch the rest of the (small) photos too, so a fast scroll or a
+  // scrollbar jump never wipes in an empty tile
+  const eager = () => document.querySelectorAll("#wall img[loading=lazy]").forEach((im) => (im.loading = "eager"));
+  document.readyState === "complete" ? eager() : addEventListener("load", eager, { once: true });
 
   // idle colour pulse: every few seconds a random on-screen photo slowly blooms into colour
   // (desktop only: touch screens already show colour; skipped for reduced motion)

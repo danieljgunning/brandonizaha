@@ -7,8 +7,8 @@
 <meta name="description" content="Brandon Izaha — music, clothing and design. Portfolio.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=UnifrakturMaguntia&family=IM+Fell+English+SC&family=EB+Garamond:wght@500&family=JetBrains+Mono:wght@400;600&family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=20261216k">
+<link href="https://fonts.googleapis.com/css2?family=Uncial+Antiqua&family=Alegreya:ital,wght@1,500&family=Alegreya+SC:wght@500;700&family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css?v=20261216m">
 </head>
 <body>
 <div class="spot" aria-hidden="true"></div>
@@ -34,28 +34,12 @@
     <ol class="track-list" id="trackList" aria-label="Tracks"></ol>
 
     <div class="player-bar">
-      <div class="np">
-        <h3 id="npTitle" class="np-title"></h3>
-        <p id="npMeta" class="mono dim np-meta"></p>
-      </div>
-      <div class="controls">
-        <button class="ctl" id="prevBtn" aria-label="Previous">
-          <svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
-        <button class="ctl play" id="playBtn" aria-label="Play">
-          <svg class="i-play" viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg>
-          <svg class="i-pause" viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button>
-        <button class="ctl" id="nextBtn" aria-label="Next">
-          <svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button>
-      </div>
-      <div class="prog">
-        <span class="mono dim" id="tCur">0:00</span>
-        <div class="progress" id="progress"><div class="bar" id="bar"></div><div class="knob" id="knob"></div></div>
-        <span class="mono dim" id="tDur">0:00</span>
-      </div>
-      <div class="vol">
-        <svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9z"/></svg>
-        <input type="range" id="vol" min="0" max="100" value="80" aria-label="Volume">
-      </div>
+      <button class="play" id="playBtn" aria-label="Play">
+        <svg class="ring" viewBox="0 0 80 80" aria-hidden="true"><circle class="ring-track" cx="40" cy="40" r="38"/><circle class="ring-fill" id="ring" cx="40" cy="40" r="38" pathLength="1"/></svg>
+        <svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg>
+        <svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>
+      </button>
+      <p id="npTitle" class="sr-only" aria-live="polite"></p>
     </div>
   </div>
 
@@ -83,17 +67,17 @@
 <div class="lightbox" id="lightbox" hidden><img alt=""><p class="mono"></p></div>
 
 <script src="https://w.soundcloud.com/player/api.js" onerror="console.warn('SoundCloud API unavailable')"></script>
-<script src="js/tracks.js?v=20261216k"></script>
-<script src="js/content.js?v=20261216k"></script>
-<script src="js/beat.js?v=20261216k"></script>
-<script src="js/main.js?v=20261216k"></script>
-<script src="js/liquid.js?v=20261216k"></script>
+<script src="js/tracks.js?v=20261216m"></script>
+<script src="js/content.js?v=20261216m"></script>
+<script src="js/beat.js?v=20261216m"></script>
+<script src="js/main.js?v=20261216m"></script>
+<script src="js/liquid.js?v=20261216m"></script>
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
   "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
 } }
 </script>
-<script type="module" src="js/vinyl3d.js?v=20261216k"></script>
+<script type="module" src="js/vinyl3d.js?v=20261216m"></script>
 </body>
 </html>

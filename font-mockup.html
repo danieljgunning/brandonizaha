@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Font groups — mock-up</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=UnifrakturMaguntia&family=IM+Fell+English+SC&family=EB+Garamond:wght@500&family=JetBrains+Mono:wght@400;600&family=Texturina:ital,opsz,wght@0,12..72,100..900;1,12..72,100..900&family=Cinzel:wght@500;600;700&family=Grenze+Gotisch:wght@400..800&family=Grenze:ital,wght@0,400;0,500;0,600;1,400&family=Fruktur&family=Germania+One&family=Almendra:ital,wght@0,400;1,400&family=Almendra+SC&family=Uncial+Antiqua&family=Alegreya:ital,wght@1,500&family=Alegreya+SC:wght@500;700&family=New+Rocker&family=Metamorphous&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#050506; --line:rgba(255,255,255,.08); --txt:#e9eaee; --dim:#8a8d96;
+    --chrome-h:linear-gradient(90deg,#6b6f78,#f3f4f7 25%,#9a9ea8 45%,#ffffff 55%,#7b7f88 75%,#e5e7ec);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{background:var(--bg);color:var(--txt);-webkit-font-smoothing:antialiased;font-family:system-ui,sans-serif}
+
+  /* jump bar (mock-up only) */
+  .jump{position:fixed;top:1rem;right:1rem;z-index:10;display:flex;gap:.35rem;font:500 .7rem "JetBrains Mono",monospace;letter-spacing:.12em}
+  .jump a{color:var(--dim);text-decoration:none;padding:.45rem .6rem;border:1px solid var(--line);border-radius:6px;background:rgba(5,5,6,.7);backdrop-filter:blur(8px)}
+  .jump a:hover{color:#fff;border-color:rgba(255,255,255,.4)}
+
+  /* one option = a slice of the site set in that font group */
+  .opt{min-height:100vh;padding:5rem clamp(1rem,6vw,5rem) 5rem;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:3.5rem;position:relative;overflow:hidden}
+  .opt::before{content:"";position:absolute;inset:0;pointer-events:none;
+    background:radial-gradient(60% 45% at 50% 30%,rgba(140,110,255,.10),transparent 70%),radial-gradient(40% 30% at 62% 36%,rgba(255,80,170,.07),transparent 70%)}
+  .tag{display:flex;flex-wrap:wrap;align-items:baseline;gap:.4rem 1.2rem;font:400 .72rem "JetBrains Mono",monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);position:relative}
+  .tag b{color:#fff;font-weight:600}
+  .tag .spec{text-transform:none;letter-spacing:.04em}
+
+  /* logo: the site's polished chrome with sliding reflections and a breathing glow */
+  .logo{font-family:var(--logo);font-variation-settings:var(--logo-fvs,normal);font-weight:var(--logo-w,400);font-size:var(--logo-size,clamp(4rem,13vw,10.5rem));letter-spacing:var(--logo-ls,0);
+    line-height:var(--logo-lh,1);text-align:center;display:flex;flex-direction:column;align-items:center;position:relative}
+  .logo span{
+    background:
+      linear-gradient(180deg,rgba(255,255,255,.5) 0%,rgba(255,255,255,0) 28%,rgba(255,255,255,0) 72%,rgba(40,44,56,.25) 100%),
+      linear-gradient(60deg,rgba(255,255,255,0) 0%,rgba(255,255,255,.55) 10%,rgba(255,255,255,0) 22%,rgba(255,255,255,0) 50%,rgba(255,255,255,.45) 62%,rgba(255,255,255,0) 74%,rgba(255,255,255,0) 100%),
+      linear-gradient(120deg,#f4f6fa 0%,#a7adb7 10%,#ffffff 20%,#8c929d 31%,#dfe3ea 42%,#ffffff 50%,#9aa0ab 60%,#eef1f5 70%,#858b96 80%,#d9dde4 90%,#f4f6fa 100%);
+    background-size:100% 100%,180% 100%,200% 100%;
+    -webkit-background-clip:text;background-clip:text;color:transparent;padding:0 .08em;
+    animation:holo 9s ease-in-out infinite alternate,breathe 4.5s ease-in-out infinite}
+  @keyframes holo{from{background-position:0 0,100% 0,0% 0}to{background-position:0 0,0% 0,100% 0}}
+  @keyframes breathe{
+    0%,100%{filter:drop-shadow(0 0 3px rgba(255,255,255,.55)) drop-shadow(0 0 14px rgba(200,215,255,.28)) drop-shadow(0 0 36px rgba(200,215,255,.1))}
+    50%{filter:drop-shadow(0 0 7px rgba(255,255,255,.9)) drop-shadow(0 0 26px rgba(210,222,255,.5)) drop-shadow(0 0 70px rgba(200,215,255,.25))}}
+
+  /* the rest of the site in this group */
+  .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:3rem;position:relative;max-width:1150px;width:100%;margin:0 auto}
+  .col{border-top:1px solid rgba(255,255,255,.14);padding-top:1.4rem;display:flex;flex-direction:column;gap:.9rem}
+  .head{font-family:var(--head);font-variation-settings:var(--head-fvs,normal);font-weight:var(--head-w,400);font-style:var(--head-style,normal);font-size:var(--head-size,clamp(2.6rem,5vw,4.2rem));
+    text-transform:var(--head-case,none);letter-spacing:var(--head-ls,.01em);line-height:1.05;
+    background:linear-gradient(165deg,#fff 0%,#e9edf3 18%,#b9c0cb 34%,#f6f8fb 50%,#a9b0bb 66%,#e4e7ec 82%,#fff 100%);
+    -webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 2px 0 rgba(0,0,0,.8)) drop-shadow(0 0 20px rgba(200,215,255,.16));
+    align-self:flex-start;padding:0 .18em .1em 0}
+  .title{font-family:var(--title);font-weight:var(--title-w,500);font-style:var(--title-style,normal);font-size:var(--title-size,1.45rem);line-height:1.2;color:#fff}
+  .mono{font-family:var(--mono);font-size:var(--mono-size,.74rem);letter-spacing:var(--mono-ls,.14em);text-transform:uppercase;color:var(--dim)}
+  .caps{display:flex;justify-content:space-between;max-width:240px;color:#fff}
+  .links{display:flex;gap:1rem;justify-content:center;flex-wrap:wrap;position:relative}
+  .btn{font-family:var(--mono);font-size:var(--btn-size,.74rem);font-weight:var(--btn-w,600);letter-spacing:var(--btn-ls,.22em);text-transform:uppercase;text-decoration:none;padding:.95rem 1.8rem;border-radius:999px}
+  .chrome-btn{background:var(--chrome-h);color:#0a0a0c;box-shadow:inset 0 1px 0 #fff,inset 0 -2px 4px rgba(0,0,0,.35),0 8px 30px rgba(200,210,255,.15)}
+  .ghost-btn{border:1px solid rgba(255,255,255,.25);color:#fff}
+  .why{max-width:62ch;margin:0 auto;text-align:center;color:var(--dim);font:400 .95rem/1.6 system-ui,sans-serif;position:relative}
+  @media (prefers-reduced-motion:reduce){.logo span{animation:none}}
+</style>
+</head>
+<body>
+
+<nav class="jump" aria-label="Options"><a href="#o0">Now</a><a href="#o1">1</a><a href="#o2">2</a><a href="#o3">3</a><a href="#o4">4</a><a href="#o5">5</a></nav>
+
+<section class="opt" id="o0" style="--logo:'UnifrakturMaguntia';--head:'IM Fell English SC';--title:'EB Garamond';--mono:'JetBrains Mono'">
+  <p class="tag"><b>Now</b><span>Current site</span><span class="spec">UnifrakturMaguntia · IM Fell English SC · EB Garamond · JetBrains Mono</span></p>
+  <h1 class="logo"><span>Brandon</span><span>Izaha</span></h1>
+  <div class="row">
+    <div class="col"><h2 class="head">Music</h2><p class="title">O-genki desu ka? Watashi no namae wa 5ume desu.</p><p class="title">Don’t play this if you ain’t a baller.</p><p class="mono">2024</p></div>
+    <div class="col"><h2 class="head">Gallery</h2><p class="mono caps"><span>09</span><span>2024.06</span></p><p class="mono">09 / 13 · 2024.06 · view post ↗</p></div>
+  </div>
+  <div class="links"><a class="btn chrome-btn">Instagram</a><a class="btn ghost-btn">SoundCloud</a></div>
+</section>
+<section class="opt" id="o1" style="--logo:'Germania One';--logo-lh:1;--logo-size:clamp(4rem,13vw,10rem);--head:'Germania One';--head-ls:.02em;--title:'Texturina';--title-w:400;--title-style:italic;--title-size:1.45rem;--mono:'Cinzel';--mono-size:.8rem;--mono-ls:.16em;--btn-w:700;--btn-size:.8rem;--btn-ls:.2em">
+  <p class="tag"><b>01</b><span>Broken Script</span><span class="spec">Germania One · Germania One · Texturina Italic · Cinzel</span></p>
+  <h1 class="logo"><span>Brandon</span><span>Izaha</span></h1>
+  <div class="row">
+    <div class="col"><h2 class="head">Music</h2><p class="title">O-genki desu ka? Watashi no namae wa 5ume desu.</p><p class="title">Don’t play this if you ain’t a baller.</p><p class="mono">2024</p></div>
+    <div class="col"><h2 class="head">Gallery</h2><p class="mono caps"><span>09</span><span>2024.06</span></p><p class="mono">09 / 13 · 2024.06 · view post ↗</p></div>
+  </div>
+  <div class="links"><a class="btn chrome-btn">Instagram</a><a class="btn ghost-btn">SoundCloud</a></div>
+  <p class="why">Blackletter’s sharp, broken strokes on simple, familiar letter shapes: gothic at a glance but as easy to read as a sans. A textura-style serif carries the track titles and Cinzel’s inscription capitals handle the small labels.</p>
+</section>
+<section class="opt" id="o2" style="--logo:'Grenze Gotisch';--logo-w:700;--logo-lh:.98;--head:'Grenze Gotisch';--head-w:500;--title:'Grenze';--title-w:500;--title-size:1.45rem;--mono:'Grenze';--mono-size:.82rem;--mono-ls:.18em;--btn-w:600;--btn-size:.82rem;--btn-ls:.2em">
+  <p class="tag"><b>02</b><span>Gotisch</span><span class="spec">Grenze Gotisch Bold · Grenze Gotisch · Grenze · Grenze</span></p>
+  <h1 class="logo"><span>Brandon</span><span>Izaha</span></h1>
+  <div class="row">
+    <div class="col"><h2 class="head">Music</h2><p class="title">O-genki desu ka? Watashi no namae wa 5ume desu.</p><p class="title">Don’t play this if you ain’t a baller.</p><p class="mono">2024</p></div>
+    <div class="col"><h2 class="head">Gallery</h2><p class="mono caps"><span>09</span><span>2024.06</span></p><p class="mono">09 / 13 · 2024.06 · view post ↗</p></div>
+  </div>
+  <div class="links"><a class="btn chrome-btn">Instagram</a><a class="btn ghost-btn">SoundCloud</a></div>
+  <p class="why">A blackletter with a clean, slightly condensed edge, paired with its own sister serif (Grenze) for everything else. The most authentic true gothic here, and still sharp rather than antique (its capital I is the traditional J-like form).</p>
+</section>
+<section class="opt" id="o3" style="--logo:'Fruktur';--logo-size:clamp(3.6rem,11vw,8.6rem);--logo-lh:1.05;--head:'Almendra SC';--head-ls:.02em;--title:'Almendra';--title-w:400;--title-style:italic;--title-size:1.5rem;--mono:'Almendra SC';--mono-size:.86rem;--mono-ls:.1em;--btn-w:400;--btn-size:.84rem;--btn-ls:.14em">
+  <p class="tag"><b>03</b><span>Fraktur &amp; Manuscript</span><span class="spec">Fruktur · Almendra SC · Almendra Italic · Almendra SC</span></p>
+  <h1 class="logo"><span>Brandon</span><span>Izaha</span></h1>
+  <div class="row">
+    <div class="col"><h2 class="head">Music</h2><p class="title">O-genki desu ka? Watashi no namae wa 5ume desu.</p><p class="title">Don’t play this if you ain’t a baller.</p><p class="mono">2024</p></div>
+    <div class="col"><h2 class="head">Gallery</h2><p class="mono caps"><span>09</span><span>2024.06</span></p><p class="mono">09 / 13 · 2024.06 · view post ↗</p></div>
+  </div>
+  <div class="links"><a class="btn chrome-btn">Instagram</a><a class="btn ghost-btn">SoundCloud</a></div>
+  <p class="why">A bold, rounded German fraktur for the name (its heavy strokes catch the chrome beautifully) over a calligraphic manuscript hand for the rest, like an illuminated book.</p>
+</section>
+<section class="opt" id="o4" style="--logo:'Uncial Antiqua';--logo-size:clamp(3.2rem,10vw,7.8rem);--logo-lh:1.1;--head:'Uncial Antiqua';--head-size:clamp(2.2rem,4.4vw,3.6rem);--title:'Alegreya';--title-w:500;--title-style:italic;--title-size:1.45rem;--mono:'Alegreya SC';--mono-size:.86rem;--mono-ls:.12em;--btn-w:700;--btn-size:.82rem;--btn-ls:.16em">
+  <p class="tag"><b>04</b><span>Uncial</span><span class="spec">Uncial Antiqua · Uncial Antiqua · Alegreya Italic · Alegreya SC</span></p>
+  <h1 class="logo"><span>Brandon</span><span>Izaha</span></h1>
+  <div class="row">
+    <div class="col"><h2 class="head">Music</h2><p class="title">O-genki desu ka? Watashi no namae wa 5ume desu.</p><p class="title">Don’t play this if you ain’t a baller.</p><p class="mono">2024</p></div>
+    <div class="col"><h2 class="head">Gallery</h2><p class="mono caps"><span>09</span><span>2024.06</span></p><p class="mono">09 / 13 · 2024.06 · view post ↗</p></div>
+  </div>
+  <div class="links"><a class="btn chrome-btn">Instagram</a><a class="btn ghost-btn">SoundCloud</a></div>
+  <p class="why">Early-medieval uncial script from Celtic manuscripts: unmistakably medieval yet the easiest of all to read, because every letter keeps its familiar shape. Alegreya’s calligraphic serif carries the details.</p>
+</section>
+<section class="opt" id="o5" style="--logo:'New Rocker';--logo-size:clamp(4rem,13vw,10rem);--logo-lh:1;--head:'Metamorphous';--head-size:clamp(2.4rem,4.8vw,3.9rem);--title:'Grenze';--title-w:400;--title-size:1.45rem;--mono:'Cinzel';--mono-size:.8rem;--mono-ls:.16em;--btn-w:700;--btn-size:.8rem;--btn-ls:.2em">
+  <p class="tag"><b>05</b><span>Gothic Rock</span><span class="spec">New Rocker · Metamorphous · Grenze · Cinzel</span></p>
+  <h1 class="logo"><span>Brandon</span><span>Izaha</span></h1>
+  <div class="row">
+    <div class="col"><h2 class="head">Music</h2><p class="title">O-genki desu ka? Watashi no namae wa 5ume desu.</p><p class="title">Don’t play this if you ain’t a baller.</p><p class="mono">2024</p></div>
+    <div class="col"><h2 class="head">Gallery</h2><p class="mono caps"><span>09</span><span>2024.06</span></p><p class="mono">09 / 13 · 2024.06 · view post ↗</p></div>
+  </div>
+  <div class="links"><a class="btn chrome-btn">Instagram</a><a class="btn ghost-btn">SoundCloud</a></div>
+  <p class="why">A gothic display face with rock-poster attitude for the name, a medieval-gothic hybrid for the headings, and plain readable serifs below: the edgiest option that still reads instantly.</p>
+</section>
+
+</body>
+</html>
