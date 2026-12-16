@@ -187,14 +187,12 @@ const ARM_REST = 0.04;
 const R = 1.2, THICK = 0.024;
 const rnd = (i, k) => { const v = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return v - Math.floor(v); }; // stable per-record jitter
 const grooveTex = grooveTexture();
-const vinylMat = new THREE.MeshPhysicalMaterial({
-  color: 0xffffff, map: grooveTex, bumpMap: grooveTex, bumpScale: 0.2, roughness: 0.42, metalness: 0.05,
-  specularIntensity: 0.45, sheen: 0.7, sheenRoughness: 0.35, sheenColor: new THREE.Color(0x9a9ca4),
-  envMapIntensity: 0.05,
-});
+// picture discs: each record's artwork covers its whole face (the cylinder cap UVs map the
+// texture's inscribed circle), with fine grooves on top so it still reads as vinyl
+const grooveLines = new THREE.MeshBasicMaterial({ color: 0x000000, alphaMap: grooveOverlay(), transparent: true, depthWrite: false });
 const edgeMat = new THREE.MeshPhysicalMaterial({ color: 0x0b0b0d, roughness: 0.25, clearcoat: 1 });
 const discGeo = new THREE.CylinderGeometry(R, R, THICK, 128, 1);
-const labelGeo = new THREE.CircleGeometry(0.42, 64);
+const faceGeo = new THREE.CircleGeometry(R, 128);
 const holeGeo = new THREE.CircleGeometry(0.03, 24);
 const loader = new THREE.TextureLoader();
 
@@ -202,11 +200,14 @@ const records = TRACKS.map((t, i) => {
   const outer = new THREE.Group();
   const tilt = new THREE.Group(); tilt.rotation.x = Math.PI / 2; outer.add(tilt);
   const spin = new THREE.Group(); tilt.add(spin);
-  const disc = mesh(discGeo, [edgeMat, vinylMat, vinylMat]); spin.add(disc);
   const art = loader.load(t.art); art.colorSpace = THREE.SRGBColorSpace; art.anisotropy = renderer.capabilities.getMaxAnisotropy();
-  const labelMat = new THREE.MeshStandardMaterial({ map: art, roughness: 0.6, metalness: 0, envMapIntensity: 0.12, color: 0xd8d8d8 });
-  const top = mesh(labelGeo, labelMat, false); top.rotation.x = -Math.PI / 2; top.position.y = THICK / 2 + 0.0008; spin.add(top);
-  const bot = mesh(labelGeo, labelMat, false); bot.rotation.x = Math.PI / 2; bot.position.y = -THICK / 2 - 0.0008; spin.add(bot);
+  const faceMat = new THREE.MeshPhysicalMaterial({
+    map: art, color: 0xdcdcdc, bumpMap: grooveTex, bumpScale: 0.08, roughness: 0.45, metalness: 0,
+    specularIntensity: 0.4, sheen: 0.35, sheenRoughness: 0.4, sheenColor: new THREE.Color(0x9a9ca4), envMapIntensity: 0.1,
+  });
+  const disc = mesh(discGeo, [edgeMat, faceMat, faceMat]); spin.add(disc);
+  const top = mesh(faceGeo, grooveLines, false); top.rotation.x = -Math.PI / 2; top.position.y = THICK / 2 + 0.0008; spin.add(top);
+  const bot = mesh(faceGeo, grooveLines, false); bot.rotation.x = Math.PI / 2; bot.position.y = -THICK / 2 - 0.0008; spin.add(bot);
   const hole = new THREE.Mesh(holeGeo, M.dark); hole.rotation.x = -Math.PI / 2; hole.position.y = THICK / 2 + 0.0015; spin.add(hole);
   outer.traverse((o) => (o.userData.index = i));
   const size = 0.44 + rnd(i, 4) * 0.13;
@@ -457,6 +458,23 @@ function grooveTexture() {
   }
   g.strokeStyle = "#3a3a40"; g.lineWidth = 3; g.beginPath(); g.arc(m, m, 0.99 * m, 0, Math.PI * 2); g.stroke();
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  return t;
+}
+// alpha map of fine concentric grooves: track gaps, a run-out ring near the centre and a dark rim
+function grooveOverlay() {
+  const S = 1024, c = document.createElement("canvas"); c.width = c.height = S;
+  const g = c.getContext("2d"), m = S / 2;
+  g.fillStyle = "#000"; g.fillRect(0, 0, S, S);
+  const gaps = [0.55, 0.66, 0.78, 0.88];
+  for (let r = 0.36 * m; r < 0.975 * m; r += 1.6) {
+    const f = r / m, isGap = gaps.some((q) => Math.abs(f - q) < 0.006);
+    const v = isGap ? 150 : 20 + Math.random() * 45;
+    g.strokeStyle = `rgb(${v},${v},${v})`; g.lineWidth = 1;
+    g.beginPath(); g.arc(m, m, r, 0, Math.PI * 2); g.stroke();
+  }
+  g.strokeStyle = "rgb(120,120,120)"; g.lineWidth = 2; g.beginPath(); g.arc(m, m, 0.34 * m, 0, Math.PI * 2); g.stroke();
+  g.strokeStyle = "rgb(235,235,235)"; g.lineWidth = 10; g.beginPath(); g.arc(m, m, 0.993 * m, 0, Math.PI * 2); g.stroke();
+  const t = new THREE.CanvasTexture(c); t.anisotropy = 8;
   return t;
 }
 function radialTexture() {
