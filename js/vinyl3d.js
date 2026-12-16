@@ -1,0 +1,436 @@
+// ─────────────────────────────────────────────────────────────
+// 3D music stage: floating vinyl records + chrome turntable (three.js).
+// Clicking a record calls window.Player.load(i) (js/main.js); the scene reacts
+// to the events main.js emits: player:track, player:state, player:progress.
+// ─────────────────────────────────────────────────────────────
+import * as THREE from "three";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+
+const stage = document.getElementById("stage");
+const canvas = document.getElementById("vinylCanvas");
+const tip = document.getElementById("recTip");
+const TRACKS = window.TRACKS || [];
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// ── renderer ────────────────────────────────────────────────
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+} catch (e) {
+  stage.classList.add("no-webgl");
+  throw e;
+}
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.95;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x050506);
+scene.fog = new THREE.Fog(0x050506, 16, 34);
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.45;
+
+const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 100);
+const camBase = new THREE.Vector3();
+const lookTarget = new THREE.Vector3();
+
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.5, 0.5, 0.93);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+
+// ── lights ──────────────────────────────────────────────────
+scene.add(new THREE.AmbientLight(0xffffff, 0.12));
+const key = new THREE.SpotLight(0xffffff, 1.5, 0, 0.5, 0.7, 0);
+key.position.set(2.5, 10, 5.5);
+key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048);
+key.shadow.bias = -0.0004;
+key.shadow.radius = 4;
+scene.add(key, key.target);
+const rimA = new THREE.PointLight(0xff4fd8, 1.6, 0, 0); rimA.position.set(-7, 3.5, -4);
+const rimB = new THREE.PointLight(0x40e0ff, 1.6, 0, 0); rimB.position.set(7, 3, -3);
+const fill = new THREE.DirectionalLight(0xc8d4ff, 0.15); fill.position.set(-3, 4, 8);
+scene.add(rimA, rimB, fill);
+
+// ground: shadow catcher + a soft pool of light under the deck
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.ShadowMaterial({ opacity: 0.55 }));
+ground.rotation.x = -Math.PI / 2; ground.position.y = -0.12; ground.receiveShadow = true;
+scene.add(ground);
+const glowTex = radialTexture();
+const pool = new THREE.Mesh(new THREE.PlaneGeometry(11, 11),
+  new THREE.MeshBasicMaterial({ map: glowTex, color: 0x8fa0ff, transparent: true, opacity: 0.09, blending: THREE.AdditiveBlending, depthWrite: false }));
+pool.rotation.x = -Math.PI / 2; pool.position.y = -0.115;
+scene.add(pool);
+
+// ── materials ───────────────────────────────────────────────
+const M = {
+  chrome: new THREE.MeshPhysicalMaterial({ color: 0xffffff, metalness: 1, roughness: 0.07 }),
+  irid: new THREE.MeshPhysicalMaterial({ color: 0xe6e9ef, metalness: 1, roughness: 0.1,
+    iridescence: 1, iridescenceIOR: 1.7, iridescenceThicknessRange: [250, 900] }),
+  brushed: new THREE.MeshPhysicalMaterial({ color: 0x9da3ac, metalness: 1, roughness: 0.34 }),
+  gunmetal: new THREE.MeshPhysicalMaterial({ color: 0x1c1d22, metalness: 0.9, roughness: 0.42, clearcoat: 0.4 }),
+  gloss: new THREE.MeshPhysicalMaterial({ color: 0x060608, metalness: 0.3, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.06 }),
+  felt: new THREE.MeshStandardMaterial({ color: 0x0e0e11, roughness: 1 }),
+  dark: new THREE.MeshStandardMaterial({ color: 0x050506, roughness: 0.6 }),
+};
+
+const mesh = (geo, mat, cast = true, recv = true) => {
+  const m = new THREE.Mesh(geo, mat); m.castShadow = cast; m.receiveShadow = recv; return m;
+};
+const place = (m, x, y, z, rx = 0) => { m.position.set(x, y, z); m.rotation.x = rx; return m; };
+const cyl = (rt, rb, h, seg = 64) => new THREE.CylinderGeometry(rt, rb, h, seg);
+
+// ── turntable ───────────────────────────────────────────────
+const deck = new THREE.Group();
+scene.add(deck);
+
+const PLINTH = { w: 4.6, d: 3.4, h: 0.42 };
+deck.add(place(mesh(new RoundedBoxGeometry(PLINTH.w, PLINTH.h, PLINTH.d, 6, 0.12), M.gloss), 0, PLINTH.h / 2, 0));
+// iridescent chrome band around the top edge + brushed top plate
+deck.add(place(mesh(new RoundedBoxGeometry(PLINTH.w + 0.04, 0.05, PLINTH.d + 0.04, 4, 0.025), M.irid), 0, PLINTH.h - 0.03, 0));
+deck.add(place(mesh(new RoundedBoxGeometry(PLINTH.w - 0.2, 0.03, PLINTH.d - 0.2, 4, 0.012), M.gunmetal), 0, PLINTH.h + 0.01, 0));
+const TOP = PLINTH.h + 0.025;
+// feet
+for (const [x, z] of [[-1.95, -1.35], [1.95, -1.35], [-1.95, 1.35], [1.95, 1.35]]) {
+  const f = mesh(cyl(0.2, 0.24, 0.12), M.chrome); f.position.set(x, -0.06, z); deck.add(f);
+}
+
+// platter
+const P = new THREE.Vector3(-0.55, TOP, 0.05);
+const platter = new THREE.Group(); platter.position.copy(P); deck.add(platter);
+platter.add(place(mesh(cyl(1.38, 1.36, 0.16, 96), M.irid), 0, 0.08, 0));
+const platterSpin = new THREE.Group(); platter.add(platterSpin);
+platterSpin.add(place(mesh(cyl(1.3, 1.3, 0.015, 96), M.felt), 0, 0.168, 0));
+// strobe dots on the platter rim so you can see it turn
+{
+  const dot = new THREE.BoxGeometry(0.05, 0.05, 0.02);
+  const n = 72, inst = new THREE.InstancedMesh(dot, M.chrome, n), o = new THREE.Object3D();
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    o.position.set(Math.cos(a) * 1.375, 0.08, Math.sin(a) * 1.375);
+    o.lookAt(0, 0.08, 0); o.updateMatrix(); inst.setMatrixAt(i, o.matrix);
+  }
+  platterSpin.add(inst);
+}
+platterSpin.add(place(mesh(cyl(0.035, 0.035, 0.14, 24), M.chrome), 0, 0.22, 0));
+const PLATTER_TOP = P.y + 0.176;
+// glowing LED ring under the platter (hue cycles, feeds the bloom)
+const ledMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
+const led = new THREE.Mesh(new THREE.TorusGeometry(1.43, 0.018, 12, 160), ledMat);
+led.rotation.x = Math.PI / 2; led.position.set(P.x, P.y + 0.012, P.z); deck.add(led);
+
+// controls: start/stop, speed buttons, pitch slider, target light
+const startBtn = mesh(new RoundedBoxGeometry(0.42, 0.06, 0.42, 3, 0.04), M.chrome);
+startBtn.position.set(-1.9, TOP + 0.03, 1.3); deck.add(startBtn);
+const startRing = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.01, 8, 64), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }));
+startRing.rotation.x = Math.PI / 2; startRing.position.set(-1.9, TOP + 0.005, 1.3); deck.add(startRing);
+for (const [x, lbl] of [[-1.35, 33], [-1.05, 45]]) {
+  const b = mesh(new RoundedBoxGeometry(0.22, 0.04, 0.14, 2, 0.02), M.brushed); b.position.set(x, TOP + 0.02, 1.42); b.userData.speed = lbl; deck.add(b);
+}
+deck.add(place(mesh(new THREE.BoxGeometry(0.06, 0.02, 1.15), M.dark), 2.0, TOP + 0.005, 0.6));
+deck.add(place(mesh(new RoundedBoxGeometry(0.22, 0.08, 0.12, 2, 0.03), M.chrome), 2.0, TOP + 0.04, 0.55));
+{
+  const lamp = new THREE.Group(); lamp.position.set(-2.0, TOP, -1.35); deck.add(lamp);
+  lamp.add(place(mesh(cyl(0.07, 0.08, 0.32, 24), M.chrome), 0, 0.16, 0));
+  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.06, 16, 12), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 2.2, 2.4), toneMapped: false }));
+  bulb.position.y = 0.34; lamp.add(bulb);
+}
+
+// tonearm (yaw group → pitch group → parts). Rests pointing +z.
+const PIVOT = new THREE.Vector3(1.65, TOP, -1.0);
+const ARM_L = 2.35, HS_ANGLE = -0.35;
+deck.add(place(mesh(cyl(0.32, 0.34, 0.07), M.brushed), PIVOT.x, TOP + 0.035, PIVOT.z));
+deck.add(place(mesh(new THREE.TorusGeometry(0.32, 0.015, 8, 64), M.irid), PIVOT.x, TOP + 0.07, PIVOT.z, Math.PI / 2));
+deck.add(place(mesh(cyl(0.09, 0.1, 0.32, 32), M.chrome), PIVOT.x, TOP + 0.16, PIVOT.z));
+const armY = PLATTER_TOP + 0.024 + 0.08;
+const armYaw = new THREE.Group(); armYaw.position.set(PIVOT.x, armY, PIVOT.z); deck.add(armYaw);
+const armPitch = new THREE.Group(); armYaw.add(armPitch);
+armPitch.add(mesh(new THREE.SphereGeometry(0.13, 32, 16), M.chrome));
+{
+  const tube = mesh(cyl(0.032, 0.032, ARM_L - 0.3 + 0.55, 24), M.irid);
+  tube.rotation.x = Math.PI / 2; tube.position.z = (ARM_L - 0.3 - 0.55) / 2; armPitch.add(tube);
+  const cw = mesh(cyl(0.15, 0.15, 0.3, 40), M.brushed); cw.rotation.x = Math.PI / 2; cw.position.z = -0.7; armPitch.add(cw);
+  const cap = mesh(cyl(0.155, 0.155, 0.03, 40), M.chrome); cap.rotation.x = Math.PI / 2; cap.position.z = -0.86; armPitch.add(cap);
+  const hs = new THREE.Group(); hs.position.z = ARM_L - 0.3; hs.rotation.y = HS_ANGLE; armPitch.add(hs);
+  hs.add(place(mesh(new RoundedBoxGeometry(0.2, 0.03, 0.42, 2, 0.012), M.chrome), 0, 0, 0.18));
+  hs.add(place(mesh(new THREE.BoxGeometry(0.12, 0.08, 0.17), M.gloss), 0, -0.05, 0.25));
+  const finger = mesh(cyl(0.012, 0.012, 0.18, 8), M.chrome); finger.rotation.z = Math.PI / 2; finger.position.set(0.17, 0, 0.32); hs.add(finger);
+}
+// arm rest post
+deck.add(place(mesh(cyl(0.045, 0.05, armY - TOP - 0.03, 16), M.chrome), PIVOT.x + 0.02, TOP + (armY - TOP - 0.03) / 2, 0.55));
+// stylus position in arm-local space, used to aim the arm at a groove radius
+const STYLUS = new THREE.Vector3(Math.sin(HS_ANGLE) * 0.25, 0, ARM_L - 0.3 + Math.cos(HS_ANGLE) * 0.25);
+const stylusDist = (yaw) => {
+  const x = PIVOT.x + STYLUS.x * Math.cos(yaw) + STYLUS.z * Math.sin(yaw);
+  const z = PIVOT.z - STYLUS.x * Math.sin(yaw) + STYLUS.z * Math.cos(yaw);
+  return Math.hypot(x - P.x, z - P.z);
+};
+let yawClosest = 0;
+for (let y = 0, best = 1e9; y > -1.6; y -= 0.005) { const d = stylusDist(y); if (d < best) { best = d; yawClosest = y; } }
+const yawForRadius = (r) => { // bisection: yaw in [yawClosest, 0] where distance falls as yaw goes negative
+  let lo = yawClosest, hi = 0;
+  for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; stylusDist(m) > r ? (hi = m) : (lo = m); }
+  return (lo + hi) / 2;
+};
+const ARM_REST = 0.04;
+
+// nameplate on the plinth front, in the logo font
+(async () => {
+  try { await document.fonts.load('120px "UnifrakturMaguntia"'); } catch {}
+  const c = document.createElement("canvas"); c.width = 1024; c.height = 192;
+  const g = c.getContext("2d");
+  g.fillStyle = "#fff"; g.textAlign = "center"; g.textBaseline = "middle";
+  g.font = '120px "UnifrakturMaguntia", serif'; g.fillText("Brandon Izaha", 512, 100);
+  const t = new THREE.CanvasTexture(c);
+  const mat = M.irid.clone(); mat.alphaMap = t; mat.transparent = true;
+  const plate = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 0.32), mat);
+  plate.position.set(0.9, PLINTH.h / 2, PLINTH.d / 2 + 0.006); deck.add(plate);
+})();
+
+// ── records ─────────────────────────────────────────────────
+const R = 1.2, THICK = 0.024, FLOAT_SCALE = 0.5;
+const grooveTex = grooveTexture();
+const vinylMat = new THREE.MeshPhysicalMaterial({
+  color: 0xffffff, map: grooveTex, bumpMap: grooveTex, bumpScale: 0.2, roughness: 0.42, metalness: 0.05,
+  specularIntensity: 0.45, sheen: 0.7, sheenRoughness: 0.35, sheenColor: new THREE.Color(0x8a90b0),
+  iridescence: 0.15, iridescenceIOR: 1.3, iridescenceThicknessRange: [200, 600], envMapIntensity: 0.05,
+});
+const edgeMat = new THREE.MeshPhysicalMaterial({ color: 0x0b0b0d, roughness: 0.25, clearcoat: 1 });
+const discGeo = new THREE.CylinderGeometry(R, R, THICK, 128, 1);
+const labelGeo = new THREE.CircleGeometry(0.42, 64);
+const holeGeo = new THREE.CircleGeometry(0.03, 24);
+const loader = new THREE.TextureLoader();
+
+const records = TRACKS.map((t, i) => {
+  const outer = new THREE.Group();
+  const tilt = new THREE.Group(); tilt.rotation.x = Math.PI / 2; outer.add(tilt);
+  const spin = new THREE.Group(); tilt.add(spin);
+  const disc = mesh(discGeo, [edgeMat, vinylMat, vinylMat]); spin.add(disc);
+  const art = loader.load(t.art); art.colorSpace = THREE.SRGBColorSpace; art.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  const labelMat = new THREE.MeshStandardMaterial({ map: art, roughness: 0.6, metalness: 0, envMapIntensity: 0.12, color: 0xd8d8d8 });
+  const top = mesh(labelGeo, labelMat, false); top.rotation.x = -Math.PI / 2; top.position.y = THICK / 2 + 0.0008; spin.add(top);
+  const bot = mesh(labelGeo, labelMat, false); bot.rotation.x = Math.PI / 2; bot.position.y = -THICK / 2 - 0.0008; spin.add(bot);
+  const hole = new THREE.Mesh(holeGeo, M.dark); hole.rotation.x = -Math.PI / 2; hole.position.y = THICK / 2 + 0.0015; spin.add(hole);
+  outer.traverse((o) => (o.userData.index = i));
+  outer.scale.setScalar(FLOAT_SCALE);
+  scene.add(outer);
+  return {
+    i, outer, spin, state: "float", anim: null,
+    slot: new THREE.Vector3(), slotQuat: new THREE.Quaternion(),
+    phase: Math.random() * Math.PI * 2, hoverS: 0,
+  };
+});
+const pickables = records.map((r) => r.outer);
+
+// ── layout: arrange records in an arc above the deck, then frame the camera ──
+const dummy = new THREE.Object3D();
+function layout() {
+  const w = stage.clientWidth, h = stage.clientHeight;
+  renderer.setSize(w, h, false); composer.setSize(w, h); bloom.resolution.set(w, h);
+  camera.aspect = w / h; camera.updateProjectionMatrix();
+  const n = records.length, a = camera.aspect;
+  const cols = a >= 1.3 ? n : a >= 0.75 ? Math.ceil(n / 2) : Math.ceil(n / 3);
+  const rows = Math.ceil(n / cols);
+  const step = 2 * R * FLOAT_SCALE + 0.22;
+  const rowW = (cols - 1) * step;
+  const baseY = 2.1, topY = baseY + (rows - 1) * step;
+  records.forEach((r, i) => {
+    const row = Math.floor(i / cols), col = i % cols;
+    const inRow = Math.min(cols, n - row * cols);
+    const x = (col - (inRow - 1) / 2) * step;
+    const u = rowW ? x / (rowW / 2) : 0;
+    r.slot.set(x, topY - row * step + 0.18 * (1 - u * u), -1.5 - 0.9 * u * u);
+  });
+  // frame: aim between deck and records, pull back until everything fits
+  lookTarget.set(0, (topY + 0.6) * 0.42, -0.5);
+  const dir = new THREE.Vector3(0, 0.36, 1).normalize();
+  const pts = [];
+  for (const r of records) for (const dx of [-1, 1]) for (const dy of [-1, 1]) pts.push(r.slot.clone().add(new THREE.Vector3(dx * R * FLOAT_SCALE, dy * R * FLOAT_SCALE, 0)));
+  for (const x of [-2.4, 2.4]) for (const z of [-1.8, 1.8]) for (const y of [-0.1, 0.7]) pts.push(new THREE.Vector3(x, y, z));
+  const fits = (d) => {
+    camera.position.copy(lookTarget).addScaledVector(dir, d); camera.lookAt(lookTarget); camera.updateMatrixWorld();
+    return pts.every((p) => { const v = p.clone().project(camera); return Math.abs(v.x) < 0.94 && v.y < 0.9 && v.y > -0.62; });
+  };
+  let lo = 4, hi = 60;
+  for (let k = 0; k < 30; k++) { const m = (lo + hi) / 2; fits(m) ? (hi = m) : (lo = m); }
+  fits(hi);
+  // centre the content vertically in the free band above the player bar (NDC -0.62 … 0.9)
+  for (let k = 0; k < 3; k++) {
+    let minY = 1e9, maxY = -1e9;
+    for (const p of pts) { const v = p.clone().project(camera); minY = Math.min(minY, v.y); maxY = Math.max(maxY, v.y); }
+    const off = ((minY + maxY) / 2 - 0.14) * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.position.distanceTo(lookTarget);
+    lookTarget.y += off; camera.position.y += off; camera.lookAt(lookTarget); camera.updateMatrixWorld();
+  }
+  camBase.copy(camera.position);
+  for (const r of records) {
+    dummy.position.copy(r.slot); dummy.lookAt(camBase.x, camBase.y - 4.5, camBase.z); // face just below the camera, away from the overhead key light's reflection r.slotQuat.copy(dummy.quaternion);
+    if (r.state === "float") { r.outer.position.copy(r.slot); r.outer.quaternion.copy(r.slotQuat); }
+  }
+}
+
+// ── record flights ──────────────────────────────────────────
+const FLAT = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0));
+const DECK_POS = new THREE.Vector3(P.x, PLATTER_TOP + THICK / 2 + 0.002, P.z);
+const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+let deckRec = null;
+
+function fly(r, toDeck, now) {
+  const from = { pos: r.outer.position.clone(), quat: r.outer.quaternion.clone(), scale: r.outer.scale.x };
+  const dur = reduceMotion ? 0.01 : toDeck ? 1.5 : 1.1;
+  const endBob = toDeck ? 0 : bob(r, now + dur);
+  const to = toDeck
+    ? { pos: DECK_POS.clone(), quat: FLAT.clone(), scale: 1 }
+    : { pos: r.slot.clone().add(new THREE.Vector3(0, endBob, 0)), quat: r.slotQuat.clone(), scale: FLOAT_SCALE };
+  const ctrl = from.pos.clone().lerp(to.pos, 0.5).add(new THREE.Vector3(0, toDeck ? 2.2 : 1.4, toDeck ? 1.2 : 0.6));
+  r.anim = { t0: now, dur, from, to, ctrl, flips: toDeck ? 1 : 0 };
+  r.state = toDeck ? "toDeck" : "toSlot";
+}
+const bob = (r, t) => (reduceMotion ? 0 : Math.sin(t * 0.9 + r.phase) * 0.09);
+
+function onTrack(index, now) {
+  const next = records[index];
+  if (!next || next === deckRec) return;
+  if (deckRec) fly(deckRec, false, now);
+  deckRec = next;
+  fly(next, true, now);
+}
+
+// ── player state from main.js ───────────────────────────────
+let playing = false, progress = 0, spinVel = 0, clock = new THREE.Clock(), elapsed = 0;
+addEventListener("player:track", (e) => onTrack(e.detail.index, elapsed));
+addEventListener("player:state", (e) => (playing = e.detail.playing));
+addEventListener("player:progress", (e) => (progress = e.detail.f));
+
+// ── pointer: hover tooltips, click to choose ────────────────
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(-9, -9), pointer = { x: 0, y: 0 };
+let hovered = null, hoverDeck = false;
+function setPointer(e) {
+  const b = canvas.getBoundingClientRect();
+  ndc.set(((e.clientX - b.left) / b.width) * 2 - 1, -((e.clientY - b.top) / b.height) * 2 + 1);
+  pointer.x = ndc.x; pointer.y = ndc.y;
+  tip.style.transform = `translate(${e.clientX - b.left + 16}px, ${e.clientY - b.top + 14}px)`;
+}
+stage.addEventListener("pointermove", setPointer);
+stage.addEventListener("pointerleave", () => { ndc.set(-9, -9); hovered = null; tip.hidden = true; });
+canvas.addEventListener("click", (e) => {
+  setPointer(e); pick(); // resolve the target at click time, not at the last frame
+  if (hovered) window.Player && window.Player.load(hovered.i);
+  else if (hoverDeck) window.Player && window.Player.toggle();
+});
+const deckPickables = [startBtn, platter];
+function pick() {
+  ray.setFromCamera(ndc, camera);
+  const hit = ray.intersectObjects(pickables, true)[0];
+  const r = hit ? records[hit.object.userData.index] : null;
+  hovered = r && r.state === "float" ? r : null;
+  hoverDeck = !hovered && (r === deckRec && r ? true : ray.intersectObjects(deckPickables, true).length > 0) && !!deckRec;
+  canvas.style.cursor = hovered || hoverDeck ? "pointer" : "default";
+  if (hovered) { tip.textContent = TRACKS[hovered.i].title; tip.hidden = false; }
+  else if (hoverDeck) { tip.textContent = playing ? "pause" : "play"; tip.hidden = false; }
+  else tip.hidden = true;
+}
+
+// ── frame loop ──────────────────────────────────────────────
+const tmpQ = new THREE.Quaternion(), wobble = new THREE.Euler();
+function frame() {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  elapsed += dt;
+  const t = elapsed;
+  pick();
+
+  for (const r of records) {
+    if (r.anim) {
+      const a = r.anim, k = Math.min(1, (t - a.t0) / a.dur), e = ease(k);
+      // quadratic bezier arc
+      const p0 = a.from.pos, p1 = a.ctrl, p2 = a.to.pos, u = 1 - e;
+      r.outer.position.set(
+        u * u * p0.x + 2 * u * e * p1.x + e * e * p2.x,
+        u * u * p0.y + 2 * u * e * p1.y + e * e * p2.y,
+        u * u * p0.z + 2 * u * e * p1.z + e * e * p2.z);
+      r.outer.quaternion.slerpQuaternions(a.from.quat, a.to.quat, e);
+      r.outer.scale.setScalar(THREE.MathUtils.lerp(a.from.scale, a.to.scale, e));
+      if (a.flips) r.spin.rotation.y += dt * 6 * Math.sin(Math.PI * k); // flourish while flying
+      if (k >= 1) { r.anim = null; r.state = r.state === "toDeck" ? "deck" : "float"; }
+    } else if (r.state === "float") {
+      const hv = r === hovered ? 1 : 0;
+      r.hoverS += (hv - r.hoverS) * Math.min(1, dt * 10);
+      r.outer.position.copy(r.slot).add(new THREE.Vector3(0, bob(r, t) + r.hoverS * 0.12, r.hoverS * 0.35));
+      wobble.set(Math.sin(t * 0.7 + r.phase) * 0.07, Math.cos(t * 0.6 + r.phase) * 0.1, 0);
+      r.outer.quaternion.copy(r.slotQuat).multiply(tmpQ.setFromEuler(wobble));
+      r.outer.scale.setScalar(FLOAT_SCALE * (1 + r.hoverS * 0.16));
+      if (!reduceMotion) r.spin.rotation.y += dt * (0.25 + r.hoverS * 2.5);
+    }
+  }
+
+  // platter + record on the deck
+  const landed = deckRec && deckRec.state === "deck";
+  const target = playing && landed ? (33.333 / 60) * Math.PI * 2 : 0;
+  spinVel += (target - spinVel) * Math.min(1, dt * (playing ? 1.6 : 2.4));
+  platterSpin.rotation.y -= spinVel * dt;
+  if (landed) deckRec.spin.rotation.y -= spinVel * dt;
+
+  // tonearm: swing to the groove for the current progress, lift while moving
+  const yawTarget = playing && landed ? yawForRadius(THREE.MathUtils.lerp(1.12, 0.62, progress)) : ARM_REST;
+  const dy = yawTarget - armYaw.rotation.y;
+  armYaw.rotation.y += dy * Math.min(1, dt * 2.2);
+  const lift = Math.abs(dy) > 0.01 ? -0.05 : 0;
+  armPitch.rotation.x += (lift - armPitch.rotation.x) * Math.min(1, dt * 6);
+
+  // lights: LED ring + start button cycle through the logo's iridescent hues
+  const hue = (t * 0.06) % 1, glow = playing ? 3.2 : 1.4;
+  ledMat.color.setHSL(hue, 0.85, 0.55).multiplyScalar(glow);
+  startRing.material.color.setHSL((hue + 0.5) % 1, 0.8, 0.6).multiplyScalar(playing ? 2.6 : 1.2);
+  rimA.color.setHSL((hue + 0.85) % 1, 0.85, 0.6);
+  rimB.color.setHSL((hue + 0.5) % 1, 0.85, 0.6);
+
+  // gentle camera parallax
+  camera.position.set(camBase.x + pointer.x * 0.5, camBase.y + pointer.y * 0.25, camBase.z);
+  camera.lookAt(lookTarget);
+
+  composer.render();
+}
+
+// ── run only while the stage is on screen ───────────────────
+layout();
+new ResizeObserver(layout).observe(stage);
+let running = false;
+new IntersectionObserver(([e]) => {
+  if (e.isIntersecting && !running) { running = true; clock.getDelta(); renderer.setAnimationLoop(frame); }
+  else if (!e.isIntersecting && running) { running = false; renderer.setAnimationLoop(null); }
+}, { threshold: 0.01 }).observe(stage);
+stage.classList.add("ready");
+if (window.Player && window.Player.current >= 0) onTrack(window.Player.current, 0);
+
+// ── procedural textures ─────────────────────────────────────
+function grooveTexture() {
+  const S = 1024, c = document.createElement("canvas"); c.width = c.height = S;
+  const g = c.getContext("2d"), m = S / 2;
+  g.fillStyle = "#0b0b0c"; g.fillRect(0, 0, S, S);
+  const gaps = [0.55, 0.66, 0.78, 0.88];
+  for (let r = 0.36 * m; r < 0.985 * m; r += 1.3) {
+    const f = r / m, isGap = gaps.some((q) => Math.abs(f - q) < 0.008);
+    const v = isGap ? 4 : 14 + Math.random() * 18;
+    g.strokeStyle = `rgb(${v},${v},${v + 3})`; g.lineWidth = 1;
+    g.beginPath(); g.arc(m, m, r, 0, Math.PI * 2); g.stroke();
+  }
+  g.strokeStyle = "#3a3a40"; g.lineWidth = 3; g.beginPath(); g.arc(m, m, 0.99 * m, 0, Math.PI * 2); g.stroke();
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  return t;
+}
+function radialTexture() {
+  const c = document.createElement("canvas"); c.width = c.height = 256;
+  const g = c.getContext("2d"), grd = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+  grd.addColorStop(0, "rgba(255,255,255,1)"); grd.addColorStop(0.4, "rgba(255,255,255,.35)"); grd.addColorStop(1, "rgba(255,255,255,0)");
+  g.fillStyle = grd; g.fillRect(0, 0, 256, 256);
+  return new THREE.CanvasTexture(c);
+}

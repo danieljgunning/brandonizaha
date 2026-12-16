@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Track title font options — Brandon Izaha</title>
+<link href="https://fonts.googleapis.com/css2?family=IM+Fell+English+SC&family=IM+Fell+English:ital@0;1&family=Cormorant+Garamond:ital,wght@0,600;1,500&family=EB+Garamond:wght@500&family=Marcellus&family=Cinzel:wght@500&family=Texturina:opsz,wght@12..72,500&family=Spectral+SC:wght@500&family=Syne+Mono&family=Space+Mono&family=JetBrains+Mono&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+<style>
+  body{padding:2.5rem 2rem}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:0 3rem}
+  .opt{border-top:1px solid var(--line);padding:1.4rem 0 2rem}
+  .opt .n{display:block;margin-bottom:.8rem;color:var(--dim)}
+  .head{font-family:"IM Fell English SC";font-size:2.4rem;margin-bottom:.4rem}
+  .big{font-size:1.9rem;line-height:1.15;margin-bottom:1rem}
+  .row{display:flex;gap:1rem}
+  .row div{width:100px}
+  .row img{width:100px;height:100px;object-fit:cover;border-radius:3px;filter:grayscale(.3)}
+  .row p{font-size:.82rem;line-height:1.3;margin-top:.55rem}
+</style>
+</head>
+<body>
+<div class="grid" id="g"></div>
+<script>
+const opts = [
+  ["1 — IM Fell English · same family as headings, lowercase", "font-family:'IM Fell English'"],
+  ["2 — IM Fell English Italic · handwritten-press feel", "font-family:'IM Fell English';font-style:italic"],
+  ["3 — Cormorant Garamond · sharp, high-fashion serif", "font-family:'Cormorant Garamond';font-weight:600"],
+  ["4 — EB Garamond · classic book serif, quiet", "font-family:'EB Garamond';font-weight:500"],
+  ["5 — Marcellus · flared roman, clean", "font-family:'Marcellus'"],
+  ["6 — Cinzel · inscription caps", "font-family:'Cinzel';font-weight:500;letter-spacing:.03em"],
+  ["7 — Texturina · light blackletter-serif hybrid", "font-family:'Texturina';font-weight:500"],
+  ["8 — Spectral SC · refined small caps", "font-family:'Spectral SC';font-weight:500"],
+  ["9 — Space Mono · contrast: typewriter / tracklist", "font-family:'Space Mono';text-transform:uppercase;letter-spacing:.02em"],
+];
+const t = [["berserk.","assets/art/berserk.jpg"],["december.","assets/art/december.jpg"],["AN ABSENT STATE","assets/art/an-absent-state.jpg"]];
+document.getElementById("g").innerHTML = opts.map(([n, s]) => `
+  <div class="opt"><span class="n mono">${n}</span>
+    <div class="head chrome-text">Music</div>
+    <div class="big" style="${s}">PRETTY GIRLS SAY BAD WORDS. (DEMO)</div>
+    <div class="row">${t.map(([a,i]) => `<div><img src="${i}" alt=""><p style="${s}">${a}</p></div>`).join("")}</div>
+  </div>`).join("");
+</script>
+</body>
+</html>
