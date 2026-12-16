@@ -57,8 +57,8 @@ key.shadow.mapSize.set(2048, 2048);
 key.shadow.bias = -0.0004;
 key.shadow.radius = 4;
 scene.add(key, key.target);
-const rimA = new THREE.PointLight(0xff4fd8, 1.6, 0, 0); rimA.position.set(-7, 3.5, -4);
-const rimB = new THREE.PointLight(0x40e0ff, 1.6, 0, 0); rimB.position.set(7, 3, -3);
+const rimA = new THREE.PointLight(0xcfd8ff, 1.4, 0, 0); rimA.position.set(-7, 3.5, -4);
+const rimB = new THREE.PointLight(0xffffff, 1.4, 0, 0); rimB.position.set(7, 3, -3);
 const fill = new THREE.DirectionalLight(0xc8d4ff, 0.15); fill.position.set(-3, 4, 8);
 scene.add(rimA, rimB, fill);
 
@@ -68,15 +68,14 @@ ground.rotation.x = -Math.PI / 2; ground.position.y = -0.12; ground.receiveShado
 scene.add(ground);
 const glowTex = radialTexture();
 const pool = new THREE.Mesh(new THREE.PlaneGeometry(11, 11),
-  new THREE.MeshBasicMaterial({ map: glowTex, color: 0x8fa0ff, transparent: true, opacity: 0.09, blending: THREE.AdditiveBlending, depthWrite: false }));
+  new THREE.MeshBasicMaterial({ map: glowTex, color: 0xd4dae6, transparent: true, opacity: 0.07, blending: THREE.AdditiveBlending, depthWrite: false }));
 pool.rotation.x = -Math.PI / 2; pool.position.y = -0.115;
 scene.add(pool);
 
 // ── materials ───────────────────────────────────────────────
 const M = {
   chrome: new THREE.MeshPhysicalMaterial({ color: 0xffffff, metalness: 1, roughness: 0.07 }),
-  irid: new THREE.MeshPhysicalMaterial({ color: 0xe6e9ef, metalness: 1, roughness: 0.1,
-    iridescence: 1, iridescenceIOR: 1.7, iridescenceThicknessRange: [250, 900] }),
+  polished: new THREE.MeshPhysicalMaterial({ color: 0xc4c8cf, metalness: 1, roughness: 0.16 }),
   brushed: new THREE.MeshPhysicalMaterial({ color: 0x9da3ac, metalness: 1, roughness: 0.34 }),
   gunmetal: new THREE.MeshPhysicalMaterial({ color: 0x1c1d22, metalness: 0.9, roughness: 0.42, clearcoat: 0.4 }),
   gloss: new THREE.MeshPhysicalMaterial({ color: 0x060608, metalness: 0.3, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.06 }),
@@ -96,8 +95,8 @@ scene.add(deck);
 
 const PLINTH = { w: 4.6, d: 3.4, h: 0.42 };
 deck.add(place(mesh(new RoundedBoxGeometry(PLINTH.w, PLINTH.h, PLINTH.d, 6, 0.12), M.gloss), 0, PLINTH.h / 2, 0));
-// iridescent chrome band around the top edge + brushed top plate
-deck.add(place(mesh(new RoundedBoxGeometry(PLINTH.w + 0.04, 0.05, PLINTH.d + 0.04, 4, 0.025), M.irid), 0, PLINTH.h - 0.03, 0));
+// polished chrome band around the top edge + brushed top plate
+deck.add(place(mesh(new RoundedBoxGeometry(PLINTH.w + 0.04, 0.05, PLINTH.d + 0.04, 4, 0.025), M.polished), 0, PLINTH.h - 0.03, 0));
 deck.add(place(mesh(new RoundedBoxGeometry(PLINTH.w - 0.2, 0.03, PLINTH.d - 0.2, 4, 0.012), M.gunmetal), 0, PLINTH.h + 0.01, 0));
 const TOP = PLINTH.h + 0.025;
 // feet
@@ -108,7 +107,7 @@ for (const [x, z] of [[-1.95, -1.35], [1.95, -1.35], [-1.95, 1.35], [1.95, 1.35]
 // platter
 const P = new THREE.Vector3(-0.55, TOP, 0.05);
 const platter = new THREE.Group(); platter.position.copy(P); deck.add(platter);
-platter.add(place(mesh(cyl(1.38, 1.36, 0.16, 96), M.irid), 0, 0.08, 0));
+platter.add(place(mesh(cyl(1.38, 1.36, 0.16, 96), M.polished), 0, 0.08, 0));
 const platterSpin = new THREE.Group(); platter.add(platterSpin);
 platterSpin.add(place(mesh(cyl(1.3, 1.3, 0.015, 96), M.felt), 0, 0.168, 0));
 // strobe dots on the platter rim so you can see it turn
@@ -124,7 +123,7 @@ platterSpin.add(place(mesh(cyl(1.3, 1.3, 0.015, 96), M.felt), 0, 0.168, 0));
 }
 platterSpin.add(place(mesh(cyl(0.035, 0.035, 0.14, 24), M.chrome), 0, 0.22, 0));
 const PLATTER_TOP = P.y + 0.176;
-// glowing LED ring under the platter (hue cycles, feeds the bloom)
+// glowing silver LED ring under the platter (breathes with playback, feeds the bloom)
 const ledMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
 const led = new THREE.Mesh(new THREE.TorusGeometry(1.43, 0.018, 12, 160), ledMat);
 led.rotation.x = Math.PI / 2; led.position.set(P.x, P.y + 0.012, P.z); deck.add(led);
@@ -150,14 +149,14 @@ deck.add(place(mesh(new RoundedBoxGeometry(0.22, 0.08, 0.12, 2, 0.03), M.chrome)
 const PIVOT = new THREE.Vector3(1.65, TOP, -1.0);
 const ARM_L = 2.35, HS_ANGLE = -0.35;
 deck.add(place(mesh(cyl(0.32, 0.34, 0.07), M.brushed), PIVOT.x, TOP + 0.035, PIVOT.z));
-deck.add(place(mesh(new THREE.TorusGeometry(0.32, 0.015, 8, 64), M.irid), PIVOT.x, TOP + 0.07, PIVOT.z, Math.PI / 2));
+deck.add(place(mesh(new THREE.TorusGeometry(0.32, 0.015, 8, 64), M.polished), PIVOT.x, TOP + 0.07, PIVOT.z, Math.PI / 2));
 deck.add(place(mesh(cyl(0.09, 0.1, 0.32, 32), M.chrome), PIVOT.x, TOP + 0.16, PIVOT.z));
 const armY = PLATTER_TOP + 0.024 + 0.08;
 const armYaw = new THREE.Group(); armYaw.position.set(PIVOT.x, armY, PIVOT.z); deck.add(armYaw);
 const armPitch = new THREE.Group(); armYaw.add(armPitch);
 armPitch.add(mesh(new THREE.SphereGeometry(0.13, 32, 16), M.chrome));
 {
-  const tube = mesh(cyl(0.032, 0.032, ARM_L - 0.3 + 0.55, 24), M.irid);
+  const tube = mesh(cyl(0.032, 0.032, ARM_L - 0.3 + 0.55, 24), M.polished);
   tube.rotation.x = Math.PI / 2; tube.position.z = (ARM_L - 0.3 - 0.55) / 2; armPitch.add(tube);
   const cw = mesh(cyl(0.15, 0.15, 0.3, 40), M.brushed); cw.rotation.x = Math.PI / 2; cw.position.z = -0.7; armPitch.add(cw);
   const cap = mesh(cyl(0.155, 0.155, 0.03, 40), M.chrome); cap.rotation.x = Math.PI / 2; cap.position.z = -0.86; armPitch.add(cap);
@@ -184,26 +183,14 @@ const yawForRadius = (r) => { // bisection: yaw in [yawClosest, 0] where distanc
 };
 const ARM_REST = 0.04;
 
-// nameplate on the plinth front, in the logo font
-(async () => {
-  try { await document.fonts.load('120px "UnifrakturMaguntia"'); } catch {}
-  const c = document.createElement("canvas"); c.width = 1024; c.height = 192;
-  const g = c.getContext("2d");
-  g.fillStyle = "#fff"; g.textAlign = "center"; g.textBaseline = "middle";
-  g.font = '120px "UnifrakturMaguntia", serif'; g.fillText("Brandon Izaha", 512, 100);
-  const t = new THREE.CanvasTexture(c);
-  const mat = M.irid.clone(); mat.alphaMap = t; mat.transparent = true;
-  const plate = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 0.32), mat);
-  plate.position.set(0.9, PLINTH.h / 2, PLINTH.d / 2 + 0.006); deck.add(plate);
-})();
-
 // ── records ─────────────────────────────────────────────────
-const R = 1.2, THICK = 0.024, FLOAT_SCALE = 0.5;
+const R = 1.2, THICK = 0.024;
+const rnd = (i, k) => { const v = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return v - Math.floor(v); }; // stable per-record jitter
 const grooveTex = grooveTexture();
 const vinylMat = new THREE.MeshPhysicalMaterial({
   color: 0xffffff, map: grooveTex, bumpMap: grooveTex, bumpScale: 0.2, roughness: 0.42, metalness: 0.05,
-  specularIntensity: 0.45, sheen: 0.7, sheenRoughness: 0.35, sheenColor: new THREE.Color(0x8a90b0),
-  iridescence: 0.15, iridescenceIOR: 1.3, iridescenceThicknessRange: [200, 600], envMapIntensity: 0.05,
+  specularIntensity: 0.45, sheen: 0.7, sheenRoughness: 0.35, sheenColor: new THREE.Color(0x9a9ca4),
+  envMapIntensity: 0.05,
 });
 const edgeMat = new THREE.MeshPhysicalMaterial({ color: 0x0b0b0d, roughness: 0.25, clearcoat: 1 });
 const discGeo = new THREE.CylinderGeometry(R, R, THICK, 128, 1);
@@ -222,44 +209,67 @@ const records = TRACKS.map((t, i) => {
   const bot = mesh(labelGeo, labelMat, false); bot.rotation.x = Math.PI / 2; bot.position.y = -THICK / 2 - 0.0008; spin.add(bot);
   const hole = new THREE.Mesh(holeGeo, M.dark); hole.rotation.x = -Math.PI / 2; hole.position.y = THICK / 2 + 0.0015; spin.add(hole);
   outer.traverse((o) => (o.userData.index = i));
-  outer.scale.setScalar(FLOAT_SCALE);
+  const size = 0.44 + rnd(i, 4) * 0.13;
+  outer.scale.setScalar(size);
   scene.add(outer);
   return {
-    i, outer, spin, state: "float", anim: null,
-    slot: new THREE.Vector3(), slotQuat: new THREE.Quaternion(),
-    phase: Math.random() * Math.PI * 2, hoverS: 0,
+    i, outer, spin, state: "float", anim: null, size,
+    slot: new THREE.Vector3(), slotQuat: new THREE.Quaternion(), off: new THREE.Vector3(),
+    lean: new THREE.Euler((rnd(i, 6) - 0.5) * 0.5, (rnd(i, 7) - 0.5) * 0.7, (rnd(i, 8) - 0.5) * 0.6), // each hangs at its own angle
+    drift: 0.18 + rnd(i, 5) * 0.5, // how far it follows the cursor (its own depth layer)
+    phase: rnd(i, 9) * Math.PI * 2, hoverS: 0,
   };
 });
 const pickables = records.map((r) => r.outer);
 
-// ── layout: arrange records in an arc above the deck, then frame the camera ──
+// ── layout: records float free of the deck, then the camera is framed ──
+// wide screens: a loose halo arching around and above the turntable, alternating depth
+// narrow screens: a staggered cloud above it
 const dummy = new THREE.Object3D();
+const faceTarget = (out) => out.set(camBase.x, camBase.y - 4.5, camBase.z); // just below the camera: no key-light glare
 function layout() {
   const w = stage.clientWidth, h = stage.clientHeight;
   renderer.setSize(w, h, false); composer.setSize(w, h); bloom.resolution.set(w, h);
   camera.aspect = w / h; camera.updateProjectionMatrix();
   const n = records.length, a = camera.aspect;
-  const cols = a >= 1.3 ? n : a >= 0.75 ? Math.ceil(n / 2) : Math.ceil(n / 3);
-  const rows = Math.ceil(n / cols);
-  const step = 2 * R * FLOAT_SCALE + 0.22;
-  const rowW = (cols - 1) * step;
-  const baseY = 2.1, topY = baseY + (rows - 1) * step;
-  records.forEach((r, i) => {
-    const row = Math.floor(i / cols), col = i % cols;
-    const inRow = Math.min(cols, n - row * cols);
-    const x = (col - (inRow - 1) / 2) * step;
-    const u = rowW ? x / (rowW / 2) : 0;
-    r.slot.set(x, topY - row * step + 0.18 * (1 - u * u), -1.5 - 0.9 * u * u);
-  });
-  // frame: aim between deck and records, pull back until everything fits
-  lookTarget.set(0, (topY + 0.6) * 0.42, -0.5);
+  if (a >= 1.1) {
+    const k = Math.max(1, n / 10), Rx = 5.6 * k, Ry = 3.5 * k, cy = 0.85;
+    // even spacing along the arch (by length, with height foreshortened as the camera sees it)
+    const A0 = THREE.MathUtils.degToRad(198), A1 = THREE.MathUtils.degToRad(-18), S = 400, cum = [0];
+    for (let j = 1; j <= S; j++) {
+      const a0 = A0 + (A1 - A0) * (j - 1) / S, a1 = A0 + (A1 - A0) * j / S;
+      cum.push(cum[j - 1] + Math.hypot(Rx * (Math.cos(a1) - Math.cos(a0)), 0.8 * Ry * (Math.sin(a1) - Math.sin(a0))));
+    }
+    records.forEach((r, i) => {
+      const target = (n > 1 ? i / (n - 1) : 0.5) * cum[S];
+      let j = 0; while (j < S && cum[j + 1] < target) j++;
+      const ang = A0 + (A1 - A0) * (j / S) + (rnd(i, 1) - 0.5) * 0.06;
+      const rad = 0.9 + rnd(i, 2) * 0.16;
+      r.slot.set(Math.cos(ang) * Rx * rad, cy + Math.sin(ang) * Ry * rad, (i % 2 ? -1.9 : -1.0) + (rnd(i, 3) - 0.5) * 0.5);
+    });
+    lookTarget.set(0, 1.6, -0.6);
+  } else {
+    const cols = a >= 0.75 ? 4 : 3, step = 1.5;
+    let i = 0, row = 0;
+    while (i < n) {
+      const inRow = Math.min(row % 2 ? cols - 1 : cols, n - i);
+      for (let c = 0; c < inRow; c++, i++) {
+        records[i].slot.set((c - (inRow - 1) / 2) * step + (rnd(i, 1) - 0.5) * 0.35, -row * step * 0.9 + (rnd(i, 2) - 0.5) * 0.3, -1.4 + (rnd(i, 3) - 0.5) * 1.4);
+      }
+      row++;
+    }
+    const lift = 2.2 + (row - 1) * step * 0.9;
+    for (const r of records) r.slot.y += lift;
+    lookTarget.set(0, lift * 0.45, -0.5);
+  }
+  // frame: pull back until everything (plus room to drift) fits above the player bar
   const dir = new THREE.Vector3(0, 0.36, 1).normalize();
   const pts = [];
-  for (const r of records) for (const dx of [-1, 1]) for (const dy of [-1, 1]) pts.push(r.slot.clone().add(new THREE.Vector3(dx * R * FLOAT_SCALE, dy * R * FLOAT_SCALE, 0)));
+  for (const r of records) for (const dx of [-1, 1]) for (const dy of [-1, 1]) pts.push(r.slot.clone().add(new THREE.Vector3(dx * R * r.size * 1.25, dy * R * r.size * 1.25, 0)));
   for (const x of [-2.4, 2.4]) for (const z of [-1.8, 1.8]) for (const y of [-0.1, 0.7]) pts.push(new THREE.Vector3(x, y, z));
   const fits = (d) => {
     camera.position.copy(lookTarget).addScaledVector(dir, d); camera.lookAt(lookTarget); camera.updateMatrixWorld();
-    return pts.every((p) => { const v = p.clone().project(camera); return Math.abs(v.x) < 0.94 && v.y < 0.9 && v.y > -0.62; });
+    return pts.every((p) => { const v = p.clone().project(camera); return Math.abs(v.x) < 0.92 && v.y < 0.88 && v.y > -0.6; });
   };
   let lo = 4, hi = 60;
   for (let k = 0; k < 30; k++) { const m = (lo + hi) / 2; fits(m) ? (hi = m) : (lo = m); }
@@ -272,9 +282,11 @@ function layout() {
     lookTarget.y += off; camera.position.y += off; camera.lookAt(lookTarget); camera.updateMatrixWorld();
   }
   camBase.copy(camera.position);
+  const ft = faceTarget(new THREE.Vector3());
   for (const r of records) {
-    dummy.position.copy(r.slot); dummy.lookAt(camBase.x, camBase.y - 4.5, camBase.z); // face just below the camera, away from the overhead key light's reflection r.slotQuat.copy(dummy.quaternion);
-    if (r.state === "float") { r.outer.position.copy(r.slot); r.outer.quaternion.copy(r.slotQuat); }
+    dummy.position.copy(r.slot); dummy.lookAt(ft);
+    r.slotQuat.copy(dummy.quaternion).multiply(new THREE.Quaternion().setFromEuler(r.lean));
+    if (r.state === "float") { r.outer.position.copy(r.slot).add(r.off); r.outer.quaternion.copy(r.slotQuat); }
   }
 }
 
@@ -290,7 +302,7 @@ function fly(r, toDeck, now) {
   const endBob = toDeck ? 0 : bob(r, now + dur);
   const to = toDeck
     ? { pos: DECK_POS.clone(), quat: FLAT.clone(), scale: 1 }
-    : { pos: r.slot.clone().add(new THREE.Vector3(0, endBob, 0)), quat: r.slotQuat.clone(), scale: FLOAT_SCALE };
+    : { pos: r.slot.clone().add(r.off).add(new THREE.Vector3(0, endBob, 0)), quat: r.slotQuat.clone(), scale: r.size };
   const ctrl = from.pos.clone().lerp(to.pos, 0.5).add(new THREE.Vector3(0, toDeck ? 2.2 : 1.4, toDeck ? 1.2 : 0.6));
   r.anim = { t0: now, dur, from, to, ctrl, flips: toDeck ? 1 : 0 };
   r.state = toDeck ? "toDeck" : "toSlot";
@@ -321,7 +333,7 @@ function setPointer(e) {
   tip.style.transform = `translate(${e.clientX - b.left + 16}px, ${e.clientY - b.top + 14}px)`;
 }
 stage.addEventListener("pointermove", setPointer);
-stage.addEventListener("pointerleave", () => { ndc.set(-9, -9); hovered = null; tip.hidden = true; });
+stage.addEventListener("pointerleave", () => { ndc.set(-9, -9); pointer.x = pointer.y = 0; hovered = null; tip.hidden = true; });
 canvas.addEventListener("click", (e) => {
   setPointer(e); pick(); // resolve the target at click time, not at the last frame
   if (hovered) window.Player && window.Player.load(hovered.i);
@@ -341,12 +353,22 @@ function pick() {
 }
 
 // ── frame loop ──────────────────────────────────────────────
-const tmpQ = new THREE.Quaternion(), wobble = new THREE.Euler();
+const tmpQ = new THREE.Quaternion(), wobble = new THREE.Euler(), tmpV = new THREE.Vector3(), look = new THREE.Vector3();
+// the cursor in the world: `cur` on the records' plane (magnet), `curFront` out in front (what they turn to face)
+const recPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 1.5), cur = new THREE.Vector3(), curFront = new THREE.Vector3(), pS = { x: 0, y: 0 };
+let curOn = 0;
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.05);
   elapsed += dt;
   const t = elapsed;
   pick();
+  const onStage = ndc.x > -5 && !reduceMotion;
+  if (onStage && ray.ray.intersectPlane(recPlane, tmpV)) {
+    cur.lerp(tmpV, curOn < 0.05 ? 1 : Math.min(1, dt * 8));
+    curFront.lerp(look.copy(ray.ray.origin).addScaledVector(ray.ray.direction, camera.position.distanceTo(lookTarget) * 0.45), Math.min(1, dt * 5));
+  }
+  curOn += ((onStage ? 1 : 0) - curOn) * Math.min(1, dt * 3);
+  pS.x += (pointer.x - pS.x) * Math.min(1, dt * 3); pS.y += (pointer.y - pS.y) * Math.min(1, dt * 3);
 
   for (const r of records) {
     if (r.anim) {
@@ -364,10 +386,22 @@ function frame() {
     } else if (r.state === "float") {
       const hv = r === hovered ? 1 : 0;
       r.hoverS += (hv - r.hoverS) * Math.min(1, dt * 10);
-      r.outer.position.copy(r.slot).add(new THREE.Vector3(0, bob(r, t) + r.hoverS * 0.12, r.hoverS * 0.35));
-      wobble.set(Math.sin(t * 0.7 + r.phase) * 0.07, Math.cos(t * 0.6 + r.phase) * 0.1, 0);
-      r.outer.quaternion.copy(r.slotQuat).multiply(tmpQ.setFromEuler(wobble));
-      r.outer.scale.setScalar(FLOAT_SCALE * (1 + r.hoverS * 0.16));
+      // its own parallax layer, so the records drift apart from the deck…
+      const m = reduceMotion ? 0 : 1;
+      tmpV.set(pS.x * r.drift * m, pS.y * r.drift * 0.6 * m, 0);
+      // …and a soft magnet: records near the cursor lean in and come forward
+      const dx = cur.x - r.slot.x, dy = cur.y - r.slot.y, d = Math.hypot(dx, dy) || 1;
+      const pull = curOn * Math.max(0, 1 - d / 2.8) ** 2;
+      tmpV.x += (dx / d) * pull * 0.4; tmpV.y += (dy / d) * pull * 0.4; tmpV.z += pull * 0.7;
+      r.off.lerp(tmpV, Math.min(1, dt * 3.5));
+      r.outer.position.copy(r.slot).add(r.off);
+      r.outer.position.y += bob(r, t) + r.hoverS * 0.1; r.outer.position.z += r.hoverS * 0.35;
+      // face just below the camera, turning toward the cursor while it's on stage
+      faceTarget(look).lerp(curFront, curOn * 0.55);
+      dummy.position.copy(r.outer.position); dummy.lookAt(look);
+      wobble.set(r.lean.x * (1 - r.hoverS) + Math.sin(t * 0.7 + r.phase) * 0.07, r.lean.y * (1 - r.hoverS) + Math.cos(t * 0.6 + r.phase) * 0.1, r.lean.z * (1 - r.hoverS));
+      r.outer.quaternion.slerp(dummy.quaternion.multiply(tmpQ.setFromEuler(wobble)), Math.min(1, dt * 4));
+      r.outer.scale.setScalar(r.size * (1 + r.hoverS * 0.18));
       if (!reduceMotion) r.spin.rotation.y += dt * (0.25 + r.hoverS * 2.5);
     }
   }
@@ -386,15 +420,13 @@ function frame() {
   const lift = Math.abs(dy) > 0.01 ? -0.05 : 0;
   armPitch.rotation.x += (lift - armPitch.rotation.x) * Math.min(1, dt * 6);
 
-  // lights: LED ring + start button cycle through the logo's iridescent hues
-  const hue = (t * 0.06) % 1, glow = playing ? 3.2 : 1.4;
-  ledMat.color.setHSL(hue, 0.85, 0.55).multiplyScalar(glow);
-  startRing.material.color.setHSL((hue + 0.5) % 1, 0.8, 0.6).multiplyScalar(playing ? 2.6 : 1.2);
-  rimA.color.setHSL((hue + 0.85) % 1, 0.85, 0.6);
-  rimB.color.setHSL((hue + 0.5) % 1, 0.85, 0.6);
+  // lights: the silver LED ring breathes, brighter while playing
+  const pulse = 0.5 + 0.5 * Math.sin(t * (playing ? 2.2 : 1.1));
+  ledMat.color.setRGB(0.9, 0.94, 1).multiplyScalar((playing ? 2.2 : 1.0) + pulse * (playing ? 1.2 : 0.4));
+  startRing.material.color.setRGB(0.9, 0.94, 1).multiplyScalar(playing ? 2.4 : 1.0);
 
   // gentle camera parallax
-  camera.position.set(camBase.x + pointer.x * 0.5, camBase.y + pointer.y * 0.25, camBase.z);
+  camera.position.set(camBase.x + pS.x * 0.3, camBase.y + pS.y * 0.15, camBase.z);
   camera.lookAt(lookTarget);
 
   composer.render();

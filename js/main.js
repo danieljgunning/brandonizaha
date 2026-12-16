@@ -109,31 +109,48 @@
     W.seekTo(f * dur); setProgress(f);
   };
   addEventListener("keydown", (e) => {
-    if (e.code === "Space" && !/INPUT|TEXTAREA|BUTTON/.test(document.activeElement.tagName)) { e.preventDefault(); toggle(); }
+    if (e.code === "Space" && !/INPUT|TEXTAREA|BUTTON/.test(document.activeElement.tagName) && !document.activeElement.closest(".frame")) { e.preventDefault(); toggle(); }
   });
 
-  // ── designs + gallery ──
-  const tile = (it, cls = "piece") =>
-    `<figure class="${cls} reveal" data-img="${esc(it.img)}" data-cap="${esc(it.title || it.caption || "")}">
-       <img src="${esc(it.img)}" alt="${esc(it.title || it.caption || "Brandon Izaha")}" loading="lazy">
-       ${it.title ? `<figcaption class="cap"><h4>${esc(it.title)}</h4><p class="mono dim">${esc(it.tag || "")}</p></figcaption>` : ""}
-     </figure>`;
-  const ph = (label, n) => Array.from({ length: n }, (_, i) =>
-    `<a class="piece placeholder reveal" href="https://www.instagram.com/brandonizaha/" target="_blank" rel="noopener">
-       <span class="ph chrome-text">${String(i + 1).padStart(2, "0")}</span>
-       </a>`).join("");
+  // ── gallery: square "contact sheet" ──
+  const G = window.GALLERY || [];
+  const pad = (n) => String(n).padStart(2, "0");
+  const dot = (d) => (d || "").slice(0, 7).replace("-", ".");
+  $("#wall").innerHTML = G.length
+    ? G.map((g, i) => `
+      <figure class="frame${g.feature ? " feature" : ""}" data-i="${i}" style="--i:${i};--d:${(i % 4) * 90}ms;--pos:${esc(g.pos || "50% 50%")};--zoom:${g.zoom || 1}" tabindex="0" role="button" aria-label="Open photo ${i + 1}">
+        <div class="wipe">
+          <img src="${esc(g.img)}" alt="Brandon Izaha — photo ${i + 1}" loading="lazy" decoding="async">
+          <span class="marks" aria-hidden="true"></span>
+          <figcaption class="mono"><span>${pad(i + 1)}</span><span>${dot(g.date)}</span></figcaption>
+        </div>
+      </figure>`).join("")
+    : Array.from({ length: 8 }, (_, i) => `<a class="frame placeholder" style="--i:${i}" href="https://www.instagram.com/brandonizaha/" target="_blank" rel="noopener"><span class="ph chrome-text">${pad(i + 1)}</span></a>`).join("");
 
-  const D = window.DESIGNS || [], G = window.GALLERY || [];
-  $("#showcase").innerHTML = D.length ? D.map((d) => tile(d)).join("") : ph("Coming soon", 3);
-  $("#wall").innerHTML = G.length ? G.map((g) => tile(g)).join("") : ph("View on Instagram ↗", 8);
+  // reveal tiles one by one with a wipe as the grid scrolls in
+  // (the wipe is on the inner .wipe: Chrome ignores fully clip-path-hidden targets)
+  const wallIO = new IntersectionObserver((es) => es.forEach((x) => x.isIntersecting && (x.target.classList.add("shown"), wallIO.unobserve(x.target))), { threshold: 0.15 });
+  document.querySelectorAll("#wall .frame").forEach((f) => wallIO.observe(f));
 
-  const lb = $("#lightbox");
-  document.addEventListener("click", (e) => {
-    const f = e.target.closest("figure.piece");
-    if (f) { lb.querySelector("img").src = f.dataset.img; lb.querySelector("p").textContent = f.dataset.cap; lb.hidden = false; }
+  // lightbox: click / Enter to open, ← → to step, Esc or click to close
+  const lb = $("#lightbox"), lbImg = lb.querySelector("img"), lbCap = lb.querySelector("p");
+  let lbAt = -1;
+  const show = (i) => {
+    lbAt = (i + G.length) % G.length;
+    const g = G[lbAt];
+    lbImg.src = g.img;
+    lbCap.innerHTML = `${pad(lbAt + 1)} / ${pad(G.length)} · ${dot(g.date)}${g.link ? ` · <a href="${esc(g.link)}" target="_blank" rel="noopener">view post ↗</a>` : ""}`;
+    lb.hidden = false;
+  };
+  $("#wall").addEventListener("click", (e) => { const f = e.target.closest("figure.frame"); if (f) show(+f.dataset.i); });
+  $("#wall").addEventListener("keydown", (e) => { const f = e.target.closest("figure.frame"); if (f && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); show(+f.dataset.i); } });
+  lb.addEventListener("click", (e) => { if (!e.target.closest("a")) lb.hidden = true; });
+  addEventListener("keydown", (e) => {
+    if (lb.hidden) return;
+    if (e.key === "Escape") lb.hidden = true;
+    if (e.key === "ArrowRight") show(lbAt + 1);
+    if (e.key === "ArrowLeft") show(lbAt - 1);
   });
-  lb.onclick = () => (lb.hidden = true);
-  addEventListener("keydown", (e) => e.key === "Escape" && (lb.hidden = true));
 
   // ── reveal on scroll ──
   const io = new IntersectionObserver((es) => es.forEach((x) => x.isIntersecting && (x.target.classList.add("in"), io.unobserve(x.target))), { threshold: 0.12 });

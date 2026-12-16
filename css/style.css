@@ -35,43 +35,38 @@ img{display:block;max-width:100%}
   filter:drop-shadow(0 2px 0 rgba(0,0,0,.8)) drop-shadow(0 0 20px rgba(200,215,255,.16))}
 @keyframes chromeFlow{from{background-position:50% 0%}to{background-position:50% 100%}}
 
-/* LOGO: iridescent rainbow chrome with a constant, breathing glow.
-   Layer 1: metallic sheen (light top edge, slight shade at the base).
-   Layer 2: translucent rainbow at 60deg drifting one way.
-   Layer 3: dense rainbow at 120deg drifting the other way.
-   Layers 2+3 cross each other, so hues interfere and shift like oil on chrome —
-   several colours are always visible in every letter. */
+/* LOGO: polished chrome with a constant, breathing glow. No colour, no dark band.
+   Layer 1: metallic sheen (bright top edge, gentle shade at the base).
+   Layer 2: soft light bands at 60deg drifting one way.
+   Layer 3: silver bands at 120deg drifting the other way.
+   The crossing layers make reflections slide over the letters like light on real chrome. */
 .hero-title .chrome-text{
   background:
-    linear-gradient(180deg,rgba(255,255,255,.38) 0%,rgba(255,255,255,0) 26%,rgba(255,255,255,0) 74%,rgba(20,10,50,.3) 100%),
-    linear-gradient(180deg,
-      rgba(80,240,255,.38) 0%,rgba(255,90,200,.38) 20%,rgba(255,240,110,.38) 40%,
-      rgba(120,255,170,.38) 60%,rgba(120,140,255,.38) 80%,rgba(80,240,255,.38) 100%),
+    linear-gradient(180deg,rgba(255,255,255,.5) 0%,rgba(255,255,255,0) 28%,rgba(255,255,255,0) 72%,rgba(40,44,56,.25) 100%),
     linear-gradient(60deg,
-      rgba(255,90,200,.5) 0%,rgba(120,140,255,.5) 12%,rgba(80,240,255,.5) 24%,rgba(120,255,170,.5) 36%,
-      rgba(255,240,110,.5) 48%,rgba(255,150,90,.5) 60%,rgba(255,90,200,.5) 72%,rgba(160,110,255,.5) 84%,
-      rgba(80,240,255,.5) 100%),
+      rgba(255,255,255,0) 0%,rgba(255,255,255,.55) 10%,rgba(255,255,255,0) 22%,rgba(255,255,255,0) 50%,
+      rgba(255,255,255,.45) 62%,rgba(255,255,255,0) 74%,rgba(255,255,255,0) 100%),
     linear-gradient(120deg,
-      #ff6fd8 0%,#b57bff 7%,#6f8dff 14%,#4fe3ff 21%,#6dffb5 28%,#f4ff7a 35%,#ffb366 42%,#ff6fa8 49%,
-      #c77dff 56%,#5fa8ff 63%,#55f0e0 70%,#a6ff8a 77%,#ffe066 84%,#ff8f70 91%,#ff6fd8 100%);
-  background-size:100% 100%,100% 220%,140% 100%,170% 100%;
+      #f4f6fa 0%,#a7adb7 10%,#ffffff 20%,#8c929d 31%,#dfe3ea 42%,#ffffff 50%,#9aa0ab 60%,
+      #eef1f5 70%,#858b96 80%,#d9dde4 90%,#f4f6fa 100%);
+  background-size:100% 100%,180% 100%,200% 100%;
   -webkit-background-clip:text;background-clip:text;color:transparent;
-  animation:holo 10s ease-in-out infinite alternate,breathe 4.5s ease-in-out infinite;
+  animation:holo 9s ease-in-out infinite alternate,breathe 4.5s ease-in-out infinite;
   animation-delay:0s,var(--breathe-delay,0s)}
 @keyframes holo{
-  from{background-position:0 0,0 0%,100% 0,0% 0}
-  to  {background-position:0 0,0 100%,0% 0,100% 0}}
+  from{background-position:0 0,100% 0,0% 0}
+  to  {background-position:0 0,0% 0,100% 0}}
 @keyframes breathe{
   0%,100%{transform:scale(1);
-    filter:drop-shadow(0 0 3px rgba(255,255,255,.55)) drop-shadow(0 0 14px rgba(170,200,255,.3)) drop-shadow(0 0 36px rgba(255,140,220,.12))}
+    filter:drop-shadow(0 0 3px rgba(255,255,255,.55)) drop-shadow(0 0 14px rgba(200,215,255,.28)) drop-shadow(0 0 36px rgba(200,215,255,.1))}
   50%{transform:scale(1.012);
-    filter:drop-shadow(0 0 7px rgba(255,255,255,.9)) drop-shadow(0 0 26px rgba(170,200,255,.55)) drop-shadow(0 0 70px rgba(255,140,220,.3))}}
+    filter:drop-shadow(0 0 7px rgba(255,255,255,.9)) drop-shadow(0 0 26px rgba(210,222,255,.5)) drop-shadow(0 0 70px rgba(200,215,255,.25))}}
 
 .sweep{position:relative;display:inline-block}
 .sweep::after{content:attr(data-text);position:absolute;inset:0;pointer-events:none;
   background:linear-gradient(112deg,
-    transparent 34%,rgba(180,205,255,.45) 42%,rgba(255,255,255,.9) 47%,#fff 50%,
-    rgba(255,255,255,.9) 53%,rgba(255,230,200,.4) 58%,transparent 66%);
+    transparent 34%,rgba(255,255,255,.3) 42%,rgba(255,255,255,.9) 47%,#fff 50%,
+    rgba(255,255,255,.9) 53%,rgba(255,255,255,.3) 58%,transparent 66%);
   background-size:250% 100%;background-repeat:no-repeat;
   -webkit-background-clip:text;background-clip:text;color:transparent;
   filter:drop-shadow(0 0 6px rgba(255,255,255,.75)) drop-shadow(0 0 18px rgba(190,210,255,.45));
@@ -136,7 +131,7 @@ img{display:block;max-width:100%}
 .prog .mono{font-size:.66rem;min-width:2.6em;text-align:center}
 .progress{position:relative;flex:1;height:5px;border-radius:6px;background:#1a1b1f;cursor:pointer;box-shadow:inset 0 1px 2px #000}
 .progress .bar{position:absolute;inset:0 auto 0 0;width:0;border-radius:inherit;
-  background:linear-gradient(90deg,#ff6fd8,#b57bff,#4fe3ff,#6dffb5,#f4ff7a);box-shadow:0 0 12px rgba(200,170,255,.55)}
+  background:var(--chrome-h);box-shadow:0 0 12px rgba(220,230,255,.5)}
 .progress .knob{position:absolute;top:50%;left:0;width:13px;height:13px;translate:-50% -50%;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#999);box-shadow:0 2px 6px #000}
 .ctl{width:42px;height:42px;border-radius:50%;border:none;cursor:pointer;display:grid;place-items:center;
   background:linear-gradient(160deg,#3a3b41,#0f0f12);box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 6px 16px rgba(0,0,0,.6);transition:transform .15s,box-shadow .2s}
@@ -157,24 +152,57 @@ img{display:block;max-width:100%}
   .np{grid-area:np}.controls{grid-area:ctl}.prog{grid-area:prog}.vol{display:none}
 }
 
-/* design showcase + wall */
-.showcase{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:1.4rem}
-.piece{position:relative;aspect-ratio:4/5;border-radius:14px;overflow:hidden;background:var(--bg2);cursor:zoom-in;
-  box-shadow:0 0 0 1px var(--line)}
-.piece img{width:100%;height:100%;object-fit:cover;transition:transform .8s cubic-bezier(.2,.8,.2,1),filter .5s;filter:grayscale(.25)}
-.piece:hover img{transform:scale(1.05);filter:none}
-.piece .cap{position:absolute;inset:auto 0 0 0;padding:1.2rem;background:linear-gradient(transparent,rgba(0,0,0,.85))}
-.piece .cap h4{font-family:"EB Garamond",serif;font-weight:500;font-size:1.2rem}
-.piece::before{content:"";position:absolute;inset:0;z-index:2;pointer-events:none;
-  background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.18) 48%,transparent 62%);background-size:250% 100%;background-position:150% 0;transition:background-position .9s}
-.piece:hover::before{background-position:-50% 0}
-.placeholder{display:grid;place-items:center;cursor:pointer;text-decoration:none;
-  background:radial-gradient(circle at 30% 20%,#25262b,#0b0b0d 70%)}
-.placeholder .ph{font-family:"IM Fell English SC",serif;font-weight:400;font-size:4.5rem;opacity:.9}
-.placeholder .cap{background:none}
-.wall{columns:4 220px;column-gap:1rem}
-.wall .piece{aspect-ratio:auto;margin-bottom:1rem;break-inside:avoid}
-.wall .placeholder{aspect-ratio:1}
+/* gallery — square "contact sheet" */
+.wall{display:grid;grid-template-columns:repeat(4,1fr);gap:clamp(.45rem,1.1vw,.9rem);grid-auto-flow:dense}
+@media (max-width:1000px){.wall{grid-template-columns:repeat(3,1fr)}}
+@media (max-width:600px){.wall{grid-template-columns:repeat(2,1fr)}}
+.frame{position:relative;margin:0;aspect-ratio:1;overflow:hidden;background:#0b0b0d;cursor:zoom-in;outline:none;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}
+.frame .wipe{position:absolute;inset:0;clip-path:inset(100% 0 0 0);transition:clip-path 1.1s cubic-bezier(.7,0,.2,1) var(--d,0ms)}
+.frame.shown .wipe{clip-path:inset(0 0 0 0)}
+.frame.feature{grid-column:span 2;grid-row:span 2}
+.frame img{width:100%;height:100%;object-fit:cover;object-position:var(--pos,50% 50%);
+  transform:scale(calc(var(--zoom,1) * 1.14));filter:grayscale(1) contrast(1.15) brightness(.8);
+  transition:transform 1.6s cubic-bezier(.2,.8,.2,1) var(--d,0ms),filter .6s ease}
+.frame.shown img{transform:scale(var(--zoom,1))}
+.frame:hover img,.frame:focus-visible img{filter:grayscale(0) contrast(1.04) brightness(1);transform:scale(calc(var(--zoom,1) * 1.06));transition-delay:0ms}
+/* chrome glint that sweeps across on hover */
+.frame::before{content:"";position:absolute;inset:0;z-index:2;pointer-events:none;
+  background:linear-gradient(115deg,transparent 35%,rgba(255,255,255,.22) 48%,rgba(190,210,255,.12) 52%,transparent 62%);
+  background-size:260% 100%;background-position:130% 0;transition:background-position 1s cubic-bezier(.3,.7,.2,1)}
+.frame:hover::before{background-position:-30% 0}
+/* iridescent hairline edge, lit on hover */
+.frame::after{content:"";position:absolute;inset:0;z-index:3;pointer-events:none;padding:1.5px;
+  background:linear-gradient(120deg,#ff6fd8,#b57bff,#4fe3ff,#6dffb5,#f4ff7a,#ff8f70,#ff6fd8);background-size:300% 300%;
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;
+  mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);
+  opacity:0;transition:opacity .45s;animation:holoEdge 5s linear infinite}
+.frame:hover::after,.frame:focus-visible::after{opacity:1}
+@keyframes holoEdge{to{background-position:300% 300%}}
+/* registration / crop marks in the corners */
+.marks{position:absolute;inset:9px;z-index:2;pointer-events:none;opacity:.5;transition:inset .5s cubic-bezier(.2,.8,.2,1),opacity .4s;
+  --c:rgba(235,240,255,.9);--l:12px;
+  background:
+    linear-gradient(var(--c),var(--c)) top left/var(--l) 1px,linear-gradient(var(--c),var(--c)) top left/1px var(--l),
+    linear-gradient(var(--c),var(--c)) top right/var(--l) 1px,linear-gradient(var(--c),var(--c)) top right/1px var(--l),
+    linear-gradient(var(--c),var(--c)) bottom left/var(--l) 1px,linear-gradient(var(--c),var(--c)) bottom left/1px var(--l),
+    linear-gradient(var(--c),var(--c)) bottom right/var(--l) 1px,linear-gradient(var(--c),var(--c)) bottom right/1px var(--l);
+  background-repeat:no-repeat}
+.frame.feature .marks{inset:16px;--l:22px}
+.frame:hover .marks{inset:15px;opacity:1}
+.frame.feature:hover .marks{inset:24px}
+/* frame number + date, like a contact sheet */
+.frame figcaption{position:absolute;left:0;right:0;bottom:0;z-index:2;display:flex;justify-content:space-between;
+  padding:1.6rem .9rem .7rem;font-size:.62rem;color:#fff;letter-spacing:.18em;
+  background:linear-gradient(transparent,rgba(0,0,0,.65));opacity:0;transform:translateY(8px);transition:opacity .4s,transform .4s}
+.frame.feature figcaption{font-size:.75rem;padding:2rem 1.4rem 1.1rem}
+.frame:hover figcaption,.frame:focus-visible figcaption{opacity:1;transform:none}
+@media (hover:none){
+  .frame img{filter:grayscale(.15) contrast(1.05)}
+  .frame figcaption{opacity:.85;transform:none}
+}
+.frame.placeholder{display:grid;place-items:center;cursor:pointer;text-decoration:none;background:radial-gradient(circle at 30% 20%,#25262b,#0b0b0d 70%)}
+.placeholder .ph{font-family:"IM Fell English SC",serif;font-weight:400;font-size:4rem;opacity:.9}
 
 /* contact */
 .contact{text-align:center;display:flex;flex-direction:column;align-items:center;gap:1.2rem}
@@ -182,10 +210,11 @@ img{display:block;max-width:100%}
 .foot{text-align:center;padding:3rem 1rem;border-top:1px solid var(--line);position:relative;z-index:1}
 
 /* lightbox */
-.lightbox{position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.92);display:grid;place-items:center;padding:4vw;cursor:zoom-out;backdrop-filter:blur(8px)}
+.lightbox{position:fixed;inset:0;z-index:200;background:rgba(3,3,5,.94);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:4vw;cursor:zoom-out;backdrop-filter:blur(10px)}
 .lightbox[hidden]{display:none}
-.lightbox img{max-height:82vh;max-width:90vw;border-radius:8px;box-shadow:0 0 80px rgba(200,210,255,.15)}
-.lightbox p{margin-top:1rem;color:var(--dim)}
+.lightbox img{max-height:82vh;max-width:90vw;box-shadow:0 0 0 1px rgba(255,255,255,.14),0 30px 90px rgba(0,0,0,.8),0 0 120px rgba(190,170,255,.12)}
+.lightbox p{margin-top:1.2rem;color:var(--dim)}
+.lightbox p a{color:#fff;text-decoration:none;border-bottom:1px solid rgba(255,255,255,.3)}
 
 /* reveal */
 .reveal{opacity:0;transform:translateY(30px);transition:opacity .9s,transform .9s cubic-bezier(.2,.8,.2,1)}
