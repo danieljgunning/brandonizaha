@@ -138,17 +138,17 @@
     const frames = [...document.querySelectorAll("#wall figure.frame")];
     const onScreen = (f) => { const b = f.getBoundingClientRect(); return b.bottom > 0 && b.top < innerHeight; };
     const pulse = () => {
-      setTimeout(pulse, 1400 + Math.random() * 2600);
+      setTimeout(pulse, 1200 + Math.random() * 1600);
       if (document.hidden) return;
       const pool = frames.filter((f) => f.classList.contains("shown") && !f.classList.contains("pulse") && !f.matches(":hover") && onScreen(f));
-      if (!pool.length || frames.filter((f) => f.classList.contains("pulse")).length >= 2) return;
+      if (!pool.length || frames.filter((f) => f.classList.contains("pulse")).length >= 4) return;
       const f = pool[Math.floor(Math.random() * pool.length)];
       f.style.setProperty("--pulse", `${(6 + Math.random() * 4).toFixed(1)}s`);
       f.classList.add("pulse");
       const img = f.querySelector("img"), done = () => { f.classList.remove("pulse"); img.removeEventListener("animationend", done); img.removeEventListener("animationcancel", done); };
       img.addEventListener("animationend", done); img.addEventListener("animationcancel", done); // cancelled when hovered mid-pulse
     };
-    setTimeout(pulse, 2000);
+    setTimeout(pulse, 1000);
   }
 
   // lightbox: click / Enter to open, ← → to step, Esc or click to close
