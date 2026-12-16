@@ -132,6 +132,25 @@
   const wallIO = new IntersectionObserver((es) => es.forEach((x) => x.isIntersecting && (x.target.classList.add("shown"), wallIO.unobserve(x.target))), { threshold: 0.15 });
   document.querySelectorAll("#wall .frame").forEach((f) => wallIO.observe(f));
 
+  // idle colour pulse: every few seconds a random on-screen photo slowly blooms into colour
+  // (desktop only: touch screens already show colour; skipped for reduced motion)
+  if (matchMedia("(hover:hover)").matches && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    const frames = [...document.querySelectorAll("#wall figure.frame")];
+    const onScreen = (f) => { const b = f.getBoundingClientRect(); return b.bottom > 0 && b.top < innerHeight; };
+    const pulse = () => {
+      setTimeout(pulse, 1400 + Math.random() * 2600);
+      if (document.hidden) return;
+      const pool = frames.filter((f) => f.classList.contains("shown") && !f.classList.contains("pulse") && !f.matches(":hover") && onScreen(f));
+      if (!pool.length || frames.filter((f) => f.classList.contains("pulse")).length >= 2) return;
+      const f = pool[Math.floor(Math.random() * pool.length)];
+      f.style.setProperty("--pulse", `${(6 + Math.random() * 4).toFixed(1)}s`);
+      f.classList.add("pulse");
+      const img = f.querySelector("img"), done = () => { f.classList.remove("pulse"); img.removeEventListener("animationend", done); img.removeEventListener("animationcancel", done); };
+      img.addEventListener("animationend", done); img.addEventListener("animationcancel", done); // cancelled when hovered mid-pulse
+    };
+    setTimeout(pulse, 2000);
+  }
+
   // lightbox: click / Enter to open, ← → to step, Esc or click to close
   const lb = $("#lightbox"), lbImg = lb.querySelector("img"), lbCap = lb.querySelector("p");
   let lbAt = -1;
