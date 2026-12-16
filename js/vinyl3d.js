@@ -72,25 +72,89 @@ const pool = new THREE.Mesh(new THREE.PlaneGeometry(11, 11),
 pool.rotation.x = -Math.PI / 2; pool.position.y = -0.115;
 scene.add(pool);
 
-// ── visualiser: a ring of light bars on the floor around the deck ───────────
-// Driven by the track's SoundCloud loudness waveform (player:waveform, ~10 values a second),
-// read at the live play position. The bar behind the deck is "now"; the beat ripples out
-// from there around both sides of the ring towards the front.
-const VIS_N = 128, VIS_R = 3.25, VIS_LAG = 0.9; // bars, ring radius, seconds for the ripple to reach the front
-const barGeo = new THREE.BoxGeometry(0.045, 1, 0.045); barGeo.translate(0, 0.5, 0);
-const bars = new THREE.InstancedMesh(barGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }), VIS_N);
-bars.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(VIS_N * 3), 3);
-bars.frustumCulled = false;
-scene.add(bars);
-const barH = new Float32Array(VIS_N);
-const barInfo = Array.from({ length: VIS_N }, (_, i) => {
-  const a = (i / VIS_N) * Math.PI * 2;                 // 0 = front (towards the camera)
-  const fromBack = Math.abs(Math.PI - a) / Math.PI;     // 0 behind the deck … 1 at the front
-  return { x: Math.sin(a) * VIS_R, z: Math.cos(a) * VIS_R, lag: fromBack * VIS_LAG, f: fromBack,
-    reach: 1 - 0.82 * Math.pow(fromBack, 1.4),          // front bars stay low so they don't hide the deck
-    seed: (i * 2.399) % (Math.PI * 2) };
-});
-const barObj = new THREE.Object3D();
+// ── visualiser: "liquid light" behind the deck ─────────────────────────────
+// A camera-facing plane far behind everything, filled with domain-warped noise in colours taken
+// from the playing track's artwork, masked to a soft cloud centred behind the turntable.
+// It reacts to the estimated bands (see beatMap): kick = swell + a ripple pushing out through
+// the colour, mid = brightness, size and flow speed, high = glittering specks. Additive, so
+// black stays black when it's quiet.
+const aura = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  uniforms: {
+    uTime: { value: 0 }, uKick: { value: 0 }, uMid: { value: 0 }, uHigh: { value: 0 }, uOn: { value: 0 },
+    uAspect: { value: 1 }, uCenter: { value: new THREE.Vector2(0.5, 0.45) }, uRip: { value: 0 }, uRipAmp: { value: 0 },
+    uC0: { value: new THREE.Color(0x6b2bff) }, uC1: { value: new THREE.Color(0xff3d9a) },
+    uC2: { value: new THREE.Color(0x19d3ff) }, uC3: { value: new THREE.Color(0xffb13d) },
+  },
+  vertexShader: /* glsl */ `
+    varying vec2 vUv;
+    void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: /* glsl */ `
+    uniform float uTime, uKick, uMid, uHigh, uOn, uAspect, uRip, uRipAmp;
+    uniform vec2 uCenter;
+    uniform vec3 uC0, uC1, uC2, uC3;
+    varying vec2 vUv;
+    float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    float noise(vec2 p) {
+      vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f);
+      return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y);
+    }
+    float fbm(vec2 p) {
+      float v = 0.0, a = 0.5;
+      mat2 m = mat2(1.6, 1.2, -1.2, 1.6);
+      for (int i = 0; i < 4; i++) { v += a * noise(p); p = m * p; a *= 0.5; }
+      return v;
+    }
+    void main() {
+      vec2 uv = vUv - uCenter; uv.x *= uAspect;
+      float d = length(uv * vec2(0.8, 1.0));
+      float rip = exp(-pow((d - uRip) * 8.0, 2.0)) * uRipAmp;            // kick shockwave
+      vec2 p = uv * 2.6 * (1.0 - 0.1 * uKick) + normalize(uv + 1e-4) * rip * 0.3;
+      float t = uTime;
+      vec2 q = vec2(fbm(p + vec2(0.0, t * 0.11)), fbm(p + vec2(5.2, 1.3) - t * 0.09));
+      vec2 r = vec2(fbm(p + 3.5 * q + vec2(1.7, 9.2) + t * 0.15), fbm(p + 3.5 * q + vec2(8.3, 2.8) - t * 0.13));
+      float f = fbm(p + 3.5 * r);
+      vec3 col = mix(uC0, uC1, clamp(f * f * 2.4, 0.0, 1.0));
+      col = mix(col, uC2, clamp(length(q) * 0.95 - 0.25, 0.0, 1.0));
+      col = mix(col, uC3, clamp(r.x * r.x * 1.7 - 0.1, 0.0, 1.0));
+      float mask = smoothstep(0.5 + 0.18 * uMid + 0.12 * uKick, 0.02, d); // soft cloud behind the deck
+      float inten = uOn * (0.25 + 0.5 * uMid + 0.55 * uKick);
+      vec3 c = col * (0.2 + 1.5 * f * f) * inten * mask;
+      c += col * rip * 0.7 * mask * uOn;
+      vec2 g = floor(vUv * vec2(uAspect, 1.0) * 240.0);                  // highs: glitter
+      c += vec3(step(1.0 - 0.025 * uHigh, hash(g + floor(t * 30.0)))) * uHigh * mask * uOn * 0.55;
+      gl_FragColor = vec4(c, 1.0);
+    }`,
+}));
+aura.renderOrder = -1;
+camera.add(aura); scene.add(camera); // rides with the camera, always filling the view
+const auraTarget = [0, 1, 2, 3].map(() => new THREE.Color());
+const auraU = aura.material.uniforms, auraC = [auraU.uC0.value, auraU.uC1.value, auraU.uC2.value, auraU.uC3.value];
+auraC.forEach((c, k) => auraTarget[k].copy(c));
+let auraFlow = 0, ripT0 = -9, ripA = 0, kickPrev = 0;
+
+// 4 vivid, distinct colours from a track's artwork (falls back to hues of its own for grey art)
+function paletteFrom(img, seed) {
+  const N = 40, c = document.createElement("canvas"); c.width = c.height = N;
+  const g = c.getContext("2d"); g.drawImage(img, 0, 0, N, N);
+  const d = g.getImageData(0, 0, N, N).data, px = [], col = new THREE.Color();
+  for (let i = 0; i < d.length; i += 4) {
+    const hsl = {}; col.setRGB(d[i] / 255, d[i + 1] / 255, d[i + 2] / 255, THREE.SRGBColorSpace).getHSL(hsl, THREE.SRGBColorSpace);
+    if (hsl.s > 0.2 && hsl.l > 0.12 && hsl.l < 0.9) px.push(hsl);
+  }
+  const score = (h) => h.s * (1 - Math.abs(h.l - 0.5) * 1.4);
+  px.sort((a, b) => score(b) - score(a));
+  const hueGap = (a, b) => { const x = Math.abs(a - b); return Math.min(x, 1 - x); };
+  const picks = [];
+  for (const h of px) { if (picks.every((q) => hueGap(q.h, h.h) > 0.08)) picks.push(h); if (picks.length === 4) break; }
+  for (let k = picks.length; k < 4; k++) picks.push({ h: ((picks[0] ? picks[0].h : seed * 0.618) + k * 0.23) % 1, s: 0.8, l: 0.5 });
+  return picks.map((h) => new THREE.Color().setHSL(h.h, Math.max(0.7, h.s), 0.52, THREE.SRGBColorSpace));
+}
+function auraFor(r) {
+  const img = r.art.image;
+  if (!img || !img.complete || !img.naturalWidth) return setTimeout(() => deckRec === r && auraFor(r), 200);
+  paletteFrom(img, r.i).forEach((c, k) => auraTarget[k].copy(c));
+}
 
 // ── materials ───────────────────────────────────────────────
 const M = {
@@ -225,7 +289,7 @@ const records = TRACKS.map((t, i) => {
     map: art, color: 0xdcdcdc, bumpMap: grooveTex, bumpScale: 0.08, roughness: 0.45, metalness: 0,
     specularIntensity: 0.4, sheen: 0.35, sheenRoughness: 0.4, sheenColor: new THREE.Color(0x9a9ca4), envMapIntensity: 0.1,
   });
-  const disc = mesh(discGeo, [edgeMat, faceMat, faceMat]); spin.add(disc);
+  const disc = mesh(discGeo, [edgeMat, faceMat, faceMat], false); spin.add(disc); // no shadow: it would show as a dark blot over the liquid light
   const top = mesh(faceGeo, grooveLines, false); top.rotation.x = -Math.PI / 2; top.position.y = THICK / 2 + 0.0008; spin.add(top);
   const bot = mesh(faceGeo, grooveLines, false); bot.rotation.x = Math.PI / 2; bot.position.y = -THICK / 2 - 0.0008; spin.add(bot);
   const hole = new THREE.Mesh(holeGeo, M.dark); hole.rotation.x = -Math.PI / 2; hole.position.y = THICK / 2 + 0.0015; spin.add(hole);
@@ -234,7 +298,7 @@ const records = TRACKS.map((t, i) => {
   outer.scale.setScalar(size);
   scene.add(outer);
   return {
-    i, outer, spin, state: "float", anim: null, size,
+    i, outer, spin, art, state: "float", anim: null, size,
     slot: new THREE.Vector3(), slotQuat: new THREE.Quaternion(), off: new THREE.Vector3(),
     lean: new THREE.Euler((rnd(i, 6) - 0.5) * 0.5, (rnd(i, 7) - 0.5) * 0.7, (rnd(i, 8) - 0.5) * 0.6), // each hangs at its own angle
     drift: 0.18 + rnd(i, 5) * 0.5, // how far it follows the cursor (its own depth layer)
@@ -288,8 +352,6 @@ function layout() {
   const pts = [];
   for (const r of records) for (const dx of [-1, 1]) for (const dy of [-1, 1]) pts.push(r.slot.clone().add(new THREE.Vector3(dx * R * r.size * 1.25, dy * R * r.size * 1.25, 0)));
   for (const x of [-2.4, 2.4]) for (const z of [-1.8, 1.8]) for (const y of [-0.1, 0.7]) pts.push(new THREE.Vector3(x, y, z));
-  for (let k = 0; k < 8; k++) pts.push(new THREE.Vector3(Math.sin(k * Math.PI / 4) * VIS_R, -0.12, Math.cos(k * Math.PI / 4) * VIS_R)); // visualiser ring
-  pts.push(new THREE.Vector3(0, 1.2, -VIS_R));
   const fits = (d) => {
     camera.position.copy(lookTarget).addScaledVector(dir, d); camera.lookAt(lookTarget); camera.updateMatrixWorld();
     return pts.every((p) => { const v = p.clone().project(camera); return Math.abs(v.x) < 0.92 && v.y < 0.88 && v.y > -0.6; });
@@ -305,6 +367,12 @@ function layout() {
     lookTarget.y += off; camera.position.y += off; camera.lookAt(lookTarget); camera.updateMatrixWorld();
   }
   camBase.copy(camera.position);
+  // size the liquid-light plane to fill the view far behind everything, centred on the deck
+  const D = camera.position.distanceTo(lookTarget) + 9, H = 2 * D * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 1.1;
+  aura.position.set(0, 0, -D); aura.scale.set(H * camera.aspect, H, 1);
+  auraU.uAspect.value = camera.aspect;
+  const dc = new THREE.Vector3(0, 0.9, -0.5).project(camera);
+  auraU.uCenter.value.set(dc.x * 0.5 + 0.5, dc.y * 0.5 + 0.5);
   const ft = faceTarget(new THREE.Vector3());
   for (const r of records) {
     dummy.position.copy(r.slot); dummy.lookAt(ft);
@@ -338,6 +406,7 @@ function onTrack(index, now) {
   if (deckRec) fly(deckRec, false, now);
   deckRec = next;
   fly(next, true, now);
+  auraFor(next);
 }
 
 // ── player state from main.js ───────────────────────────────
@@ -418,7 +487,7 @@ function beatMap(samples, dur) {
   return { bpm: best.bpm, ph: best.ph, cw, on, beats, busy, sr };
 }
 const atS = (arr, t) => { const x = t * wave.sr; if (x < 0 || x >= arr.length - 1) return 0; const i = Math.floor(x), f = x - i; return arr[i] * (1 - f) + arr[i + 1] * f; };
-const flick = (i, k) => { const v = Math.sin(i * 91.7 + k * 13.3) * 43758.5; return v - Math.floor(v); };
+
 // loudness 0–1 at time t (seconds), stretched to the track's own dynamic range
 const loud = (t) => {
   if (!wave || !durMs || t < 0) return 0;
@@ -541,24 +610,20 @@ function frame() {
     high = Math.min(1, atS(wave.busy, now) * (wave.cw * 0.8 * Math.exp(-sinceS / 0.05) + 0.3) * (0.6 + 0.4 * mid));
   }
   const energy = mid, hit = kick;
-  for (let i = 0; i < VIS_N; i++) {
-    const b = barInfo[i];
-    let target = 0.015 + 0.01 * Math.sin(t * 1.3 + b.seed); // idle: a faint shimmer
-    if (live) {
-      // behind the deck = kick, the sides = highs, mids ripple round the whole ring
-      const wB = (1 - b.f) * (1 - b.f), wH = 1 - Math.abs(2 * b.f - 1), wM = 0.45 + 0.4 * b.f;
-      const hi = high * (flick(i, sub) > 0.45 ? 1 : 0.3);
-      const v = kick * wB * 1.2 + hi * wH * 0.9 + Math.pow(loud(now - b.lag), 1.3) * wM * 0.75;
-      target = Math.min(1.25, v) * (0.85 + 0.15 * Math.sin(t * 7 + b.seed)) * b.reach + 0.02;
-    }
-    barH[i] += (target - barH[i]) * Math.min(1, dt * (target > barH[i] ? 18 : 5)); // quick attack, slower fall
-    barObj.position.set(b.x, -0.12, b.z); barObj.scale.set(1, Math.max(0.004, barH[i]), 1); barObj.updateMatrix();
-    bars.setMatrixAt(i, barObj.matrix);
-    const c = 0.3 + barH[i] * 1.3 + hit * (1 - b.f) * 1.0;
-    bars.instanceColor.setXYZ(i, c * 0.9, c * 0.94, c);
-  }
-  bars.instanceMatrix.needsUpdate = true; bars.instanceColor.needsUpdate = true;
-  pool.material.opacity = 0.07 + energy * 0.08 + hit * 0.22;
+  // liquid light: flow speeds up with the music, kicks send a ripple out through the colour
+  if (kick > 0.5 && kickPrev <= 0.5) { ripT0 = t; ripA = kick; }
+  kickPrev = kick;
+  auraFlow += dt * (live ? 0.25 + 1.2 * mid : 0.12);
+  const on = live ? 1 : deckRec ? 0.12 : 0.05;
+  auraU.uOn.value += (on - auraU.uOn.value) * Math.min(1, dt * (on > auraU.uOn.value ? 1.5 : 0.8));
+  auraU.uTime.value = auraFlow;
+  auraU.uKick.value += (kick - auraU.uKick.value) * Math.min(1, dt * 20);
+  auraU.uMid.value += (mid - auraU.uMid.value) * Math.min(1, dt * 6);
+  auraU.uHigh.value = high;
+  auraU.uRip.value = (t - ripT0) * 0.9; auraU.uRipAmp.value = ripA * Math.exp(-(t - ripT0) * 2.2);
+  for (let k = 0; k < 4; k++) auraC[k].lerp(auraTarget[k], Math.min(1, dt * 1.2));
+  pool.material.color.copy(auraC[0]).lerp(auraC[2], 0.5);
+  pool.material.opacity = 0.06 + (energy * 0.1 + hit * 0.25) * auraU.uOn.value;
   bloom.strength = 0.5 + hit * 0.12;
 
   ledMat.color.setRGB(0.9, 0.94, 1).multiplyScalar((playing ? 2.2 : 1.0) + pulse * (playing ? 1.2 : 0.4) + energy * 1.2 + hit * 2.5);
