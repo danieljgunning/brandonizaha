@@ -1,7 +1,7 @@
 # Brandon Izaha — Portfolio Site
 
 Static portfolio for Brandon Izaha (music alias **5ume**): music, clothing/apparel, design work.
-No build step — plain HTML/CSS/JS. Hosted on GitHub Pages from `main` of github.com/danieljgunning/brandonizaha (live: https://danieljgunning.github.io/brandonizaha/). The CSS/JS links in `index.html` carry a `?v=` version: bump it (same value on all of them) whenever CSS or JS changes, or visitors' browsers keep stale copies for up to 10 minutes. Open via a local server (e.g. `python -m http.server 8080`), not `file://`, so the SoundCloud widget API works reliably.
+No build step — plain HTML/CSS/JS. Hosted on GitHub Pages from `main` of github.com/danieljgunning/brandonizaha (live: **https://brandonizaha.com** — custom domain set in the Pages settings; the `CNAME` file in the repo root holds it, never delete it. The old github.io address redirects there). Keep asset paths relative. The CSS/JS links in `index.html` carry a `?v=` version: bump it (same value on all of them) whenever CSS or JS changes, or visitors' browsers keep stale copies for up to 10 minutes. Open via a local server (e.g. `python -m http.server 8080`), not `file://`, so the SoundCloud widget API works reliably.
 
 ## Links
 - SoundCloud: https://soundcloud.com/5ume
