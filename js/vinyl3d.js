@@ -20,7 +20,7 @@ const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 // ── renderer ────────────────────────────────────────────────
 let renderer;
 try {
-  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
 } catch (e) {
   stage.classList.add("no-webgl");
   throw e;
@@ -32,7 +32,10 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.95;
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x050506);
+// transparent background: the page (and its cursor spotlight) shows through, so the stage has no
+// visible edge; glows and the liquid light are added on top of it
+scene.background = null;
+renderer.setClearColor(0x000000, 0);
 scene.fog = new THREE.Fog(0x050506, 16, 34);
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -45,6 +48,8 @@ const lookTarget = new THREE.Vector3();
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
 const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.5, 0.5, 0.93);
+// the bloom glow adds colour only (keeps alpha), so the background stays see-through
+Object.assign(bloom.blendMaterial, { blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
 
@@ -68,7 +73,8 @@ ground.rotation.x = -Math.PI / 2; ground.position.y = -0.12; ground.receiveShado
 scene.add(ground);
 const glowTex = radialTexture();
 const pool = new THREE.Mesh(new THREE.PlaneGeometry(11, 11),
-  new THREE.MeshBasicMaterial({ map: glowTex, color: 0xd4dae6, transparent: true, opacity: 0.07, blending: THREE.AdditiveBlending, depthWrite: false }));
+  new THREE.MeshBasicMaterial({ map: glowTex, color: 0xd4dae6, transparent: true, opacity: 0.07, depthWrite: false,
+    blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }));
 pool.rotation.x = -Math.PI / 2; pool.position.y = -0.115;
 scene.add(pool);
 
@@ -79,7 +85,9 @@ scene.add(pool);
 // the colour, mid = brightness, size and flow speed, high = glittering specks. Additive, so
 // black stays black when it's quiet.
 const aura = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({
-  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  // purely additive light: adds colour but leaves alpha alone, so the canvas stays see-through
+  transparent: true, depthWrite: false, blending: THREE.CustomBlending,
+  blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
   uniforms: {
     uTime: { value: 0 }, uClock: { value: 0 }, uKick: { value: 0 }, uMid: { value: 0 }, uHigh: { value: 0 }, uOn: { value: 0 },
     uAspect: { value: 1 }, uCenter: { value: new THREE.Vector2(0.5, 0.45) }, uRip: { value: 0 }, uRipAmp: { value: 0 },
@@ -118,6 +126,11 @@ const aura = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMater
       col = mix(col, uC2, clamp(length(q) * 0.95 - 0.25, 0.0, 1.0));
       col = mix(col, uC3, clamp(r.x * r.x * 1.7 - 0.1, 0.0, 1.0));
       float mask = smoothstep(0.5 + 0.18 * uMid + 0.12 * uKick, 0.02, d); // soft cloud behind the deck
+      // fade out well before the edges of the stage, so the colour never ends in a visible line
+      // (the plane is 1.1x the view: map to screen 0..1 first)
+      // the fade line is pushed around by the liquid itself so it dissolves like smoke, never straight
+      vec2 su = (vUv - 0.5) * 1.1 + 0.5 + (vec2(q.x, r.y) - 0.5) * 0.14;
+      mask *= smoothstep(0.0, 0.24, su.x) * smoothstep(1.0, 0.76, su.x) * smoothstep(0.02, 0.4, su.y) * smoothstep(0.98, 0.66, su.y);
       float inten = uOn * (0.25 + 0.5 * uMid + 0.55 * uKick);
       vec3 c = col * (0.2 + 1.5 * f * f) * inten * mask;
       c += col * rip * 0.7 * mask * uOn;

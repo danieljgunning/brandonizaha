@@ -48,19 +48,20 @@
       vec2 lp = vec2(gl_FragCoord.x, uView.y - gl_FragCoord.y) / uView * uSize; // canvas-local CSS px, y down
       vec2 c = uEl.xy + uEl.zw * 0.5;
       float mask = 0.0, line = 0.0;
-      if (uKind.x < 0.5) {            // orb
-        vec2 e = (lp - c) / (uEl.zw * 0.5 + uKind.z);
-        mask = uKind.y * exp(-dot(e, e) * 2.2);
+      if (uKind.x < 0.5) {            // orb: an ellipse that reaches zero inside the canvas (no corners)
+        vec2 e = (lp - uSize * 0.5) / (uSize * 0.5);
+        float d = length(e);
+        mask = uKind.y * exp(-d * d * 2.6) * (1.0 - smoothstep(0.45, 0.98, d));
       } else if (uKind.x < 1.5) {     // line along the element's top edge
         float dy = abs(lp.y - uEl.y), fx = clamp(min(lp.x - uEl.x, uEl.x + uEl.z - lp.x) / (uEl.z * 0.18), 0.0, 1.0);
         line = uKind.y * fx * (exp(-dy * dy / 1.2) + 0.5 * exp(-dy * dy / (uKind.z * uKind.z)));
-      } else {                        // halo around a box
+      } else {                        // halo around a box, gone well before the canvas edge
         float d = max(sdBox(lp - c, uEl.zw * 0.5), 0.0) / uKind.z;
-        mask = uKind.y * exp(-d * d * 3.0);
+        mask = uKind.y * exp(-d * d * 3.0) * (1.0 - smoothstep(0.7, 1.35, d));
       }
       // fade out before the canvas edge so the glow never shows a hard rectangle
       vec2 ed = min(lp, uSize - lp);
-      mask *= smoothstep(0.0, uKind.z * 0.9, ed.x) * smoothstep(0.0, uKind.z * 0.9, ed.y);
+      mask *= smoothstep(0.0, uKind.z * 0.5, ed.x) * smoothstep(0.0, min(uKind.z * 0.5, uSize.y * 0.15), ed.y);
       line *= smoothstep(0.0, uKind.z, ed.y);
       float m = clamp(mask, 0.0, 1.2) + clamp(line, 0.0, 1.5);
       if (m < 0.003) { o = vec4(0.0); return; }
@@ -109,7 +110,12 @@
     const r = { el, kind, pad, k: +(el.dataset.liquidK || 0.6), boost: 0, ...makeCanvas(el, "liquid-" + el.dataset.liquid) };
     // lines only need a strip along the top edge; orbs spill out on every side
     if (kind === KIND.line) Object.assign(r.cv.style, { left: "0", top: `${-pad * 2}px`, width: "100%", height: `${pad * 4}px` });
-    else Object.assign(r.cv.style, { left: `${-pad * 2}px`, top: `${-pad * 2}px`, width: `calc(100% + ${pad * 4}px)`, height: `calc(100% + ${pad * 4}px)` });
+    else {
+      // orbs fill an ellipse inscribed in their canvas; data-liquid-pad-y keeps one out of nearby
+      // content vertically (e.g. the contact glow between the photos and the footer line)
+      const py = +(el.dataset.liquidPadY || pad);
+      Object.assign(r.cv.style, { left: `${-pad * 2.5}px`, top: `${-py * 2.5}px`, width: `calc(100% + ${pad * 5}px)`, height: `calc(100% + ${py * 5}px)` });
+    }
     return r;
   });
   // gallery halo: one canvas inside the wall, moved behind whichever photo is hovered
