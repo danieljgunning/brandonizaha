@@ -22,7 +22,8 @@
 
   // ── player (hidden SoundCloud widget driven by our own UI) ──
   // The 3D scene (js/vinyl3d.js) listens for these window events:
-  //   player:track {index}   player:state {playing}   player:progress {f}
+  //   player:track {index}   player:state {playing}   player:progress {f, dur}
+  //   player:waveform {index, samples (Float32Array 0–1, ~1800 loudness values across the track), dur}
   // and calls window.Player.load(i) / window.Player.toggle() on clicks.
   const emit = (name, detail) => dispatchEvent(new CustomEvent(name, { detail }));
   const iframe = $("#scWidget");
@@ -61,7 +62,24 @@
     ready = false; pendingPlay = autoplay;
     W.load(`https://api.soundcloud.com/tracks/${T[cur].id}`, {
       auto_play: autoplay, show_artwork: false, visual: false,
-      callback: () => { ready = true; W.setVolume(+$("#vol").value); W.getDuration((d) => { dur = d; ui.dur.textContent = fmt(d); }); if (pendingPlay) W.play(); },
+      callback: () => { ready = true; W.setVolume(+$("#vol").value); W.getDuration((d) => { dur = d; ui.dur.textContent = fmt(d); }); if (pendingPlay) W.play(); loadWave(cur); },
+    });
+  }
+
+  // the track's loudness waveform from SoundCloud (the audio itself plays in SoundCloud's
+  // iframe, so it can't be analysed directly); the visualiser reads it at the play position
+  const waves = {};
+  function loadWave(i) {
+    const send = (w) => i === cur && emit("player:waveform", { index: i, ...w });
+    if (waves[i]) return send(waves[i]);
+    W.getCurrentSound(async (snd) => {
+      try {
+        if (!snd || !snd.waveform_url) return;
+        const j = await fetch(snd.waveform_url.replace(/\.png$/, ".json")).then((r) => r.json());
+        const h = j.height || Math.max(...j.samples) || 1;
+        waves[i] = { samples: Float32Array.from(j.samples, (v) => v / h), dur: snd.duration };
+        send(waves[i]);
+      } catch { /* no waveform: the visualiser just idles */ }
     });
   }
 
@@ -75,7 +93,7 @@
     f = Math.max(0, Math.min(1, f));
     const pct = f * 100 + "%";
     ui.bar.style.width = pct; ui.knob.style.left = pct;
-    emit("player:progress", { f });
+    emit("player:progress", { f, dur });
   }
 
   if (W) {

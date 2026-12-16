@@ -72,6 +72,26 @@ const pool = new THREE.Mesh(new THREE.PlaneGeometry(11, 11),
 pool.rotation.x = -Math.PI / 2; pool.position.y = -0.115;
 scene.add(pool);
 
+// ── visualiser: a ring of light bars on the floor around the deck ───────────
+// Driven by the track's SoundCloud loudness waveform (player:waveform, ~10 values a second),
+// read at the live play position. The bar behind the deck is "now"; the beat ripples out
+// from there around both sides of the ring towards the front.
+const VIS_N = 128, VIS_R = 3.25, VIS_LAG = 0.9; // bars, ring radius, seconds for the ripple to reach the front
+const barGeo = new THREE.BoxGeometry(0.045, 1, 0.045); barGeo.translate(0, 0.5, 0);
+const bars = new THREE.InstancedMesh(barGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }), VIS_N);
+bars.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(VIS_N * 3), 3);
+bars.frustumCulled = false;
+scene.add(bars);
+const barH = new Float32Array(VIS_N);
+const barInfo = Array.from({ length: VIS_N }, (_, i) => {
+  const a = (i / VIS_N) * Math.PI * 2;                 // 0 = front (towards the camera)
+  const fromBack = Math.abs(Math.PI - a) / Math.PI;     // 0 behind the deck … 1 at the front
+  return { x: Math.sin(a) * VIS_R, z: Math.cos(a) * VIS_R, lag: fromBack * VIS_LAG,
+    reach: 1 - 0.82 * Math.pow(fromBack, 1.4),          // front bars stay low so they don't hide the deck
+    seed: (i * 2.399) % (Math.PI * 2) };
+});
+const barObj = new THREE.Object3D();
+
 // ── materials ───────────────────────────────────────────────
 const M = {
   chrome: new THREE.MeshPhysicalMaterial({ color: 0xffffff, metalness: 1, roughness: 0.07 }),
@@ -268,6 +288,8 @@ function layout() {
   const pts = [];
   for (const r of records) for (const dx of [-1, 1]) for (const dy of [-1, 1]) pts.push(r.slot.clone().add(new THREE.Vector3(dx * R * r.size * 1.25, dy * R * r.size * 1.25, 0)));
   for (const x of [-2.4, 2.4]) for (const z of [-1.8, 1.8]) for (const y of [-0.1, 0.7]) pts.push(new THREE.Vector3(x, y, z));
+  for (let k = 0; k < 8; k++) pts.push(new THREE.Vector3(Math.sin(k * Math.PI / 4) * VIS_R, -0.12, Math.cos(k * Math.PI / 4) * VIS_R)); // visualiser ring
+  pts.push(new THREE.Vector3(0, 1.2, -VIS_R));
   const fits = (d) => {
     camera.position.copy(lookTarget).addScaledVector(dir, d); camera.lookAt(lookTarget); camera.updateMatrixWorld();
     return pts.every((p) => { const v = p.clone().project(camera); return Math.abs(v.x) < 0.92 && v.y < 0.88 && v.y > -0.6; });
@@ -322,7 +344,33 @@ function onTrack(index, now) {
 let playing = false, progress = 0, spinVel = 0, clock = new THREE.Clock(), elapsed = 0;
 addEventListener("player:track", (e) => onTrack(e.detail.index, elapsed));
 addEventListener("player:state", (e) => (playing = e.detail.playing));
-addEventListener("player:progress", (e) => (progress = e.detail.f));
+let posAt = 0, durMs = 0, wave = null;
+addEventListener("player:progress", (e) => { progress = e.detail.f; posAt = elapsed; if (e.detail.dur) durMs = e.detail.dur; });
+addEventListener("player:track", () => (wave = null));
+addEventListener("player:waveform", (e) => {
+  const { samples, dur } = e.detail;
+  if (dur) durMs = dur;
+  // mix the track-wide level with the level against the surrounding ~3 s, so the beats inside a
+  // loud passage still stand out instead of every bar maxing out
+  const n = samples.length, sorted = Float32Array.from(samples).sort();
+  const lo = sorted[Math.floor(n * 0.05)], hi = sorted[Math.floor(n * 0.995)] || 1;
+  const w = Math.max(3, Math.round((1500 / (durMs || 180000)) * n)), out = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    let mn = 1, mx = 0;
+    for (let j = Math.max(0, i - w); j <= Math.min(n - 1, i + w); j++) { const v = samples[j]; if (v < mn) mn = v; if (v > mx) mx = v; }
+    const g = Math.min(1, Math.max(0, (samples[i] - lo) / Math.max(0.05, hi - lo)));
+    const l = (samples[i] - mn) / Math.max(0.04, mx - mn);
+    out[i] = g * (0.3 + 0.7 * l);
+  }
+  wave = { s: out };
+});
+// loudness 0–1 at time t (seconds), stretched to the track's own dynamic range
+const loud = (t) => {
+  if (!wave || !durMs || t < 0) return 0;
+  const n = wave.s.length, x = Math.min(n - 1.001, (t * 1000 / durMs) * n);
+  const i = Math.floor(x), f = x - i;
+  return wave.s[i] * (1 - f) + wave.s[i + 1] * f;
+};
 
 // ── pointer: hover tooltips, click to choose ────────────────
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(-9, -9), pointer = { x: 0, y: 0 };
@@ -423,7 +471,28 @@ function frame() {
 
   // lights: the silver LED ring breathes, brighter while playing
   const pulse = 0.5 + 0.5 * Math.sin(t * (playing ? 2.2 : 1.1));
-  ledMat.color.setRGB(0.9, 0.94, 1).multiplyScalar((playing ? 2.2 : 1.0) + pulse * (playing ? 1.2 : 0.4));
+  // visualiser: read the waveform at the live position (extrapolated between progress events)
+  const live = playing && landed && wave;
+  const now = live ? progress * durMs / 1000 + Math.min(0.6, elapsed - posAt) : 0;
+  const energy = live ? loud(now) : 0;
+  const hit = live ? Math.max(0, energy - loud(now - 0.25)) : 0; // sudden rise = a hit
+  for (let i = 0; i < VIS_N; i++) {
+    const b = barInfo[i];
+    let target = 0.015 + 0.01 * Math.sin(t * 1.3 + b.seed); // idle: a faint shimmer
+    if (live) {
+      const v = loud(now - b.lag);
+      target = Math.pow(v, 1.3) * (0.75 + 0.25 * Math.sin(t * 7 + b.seed)) * 1.1 * b.reach + 0.02;
+    }
+    barH[i] += (target - barH[i]) * Math.min(1, dt * (target > barH[i] ? 18 : 5)); // quick attack, slower fall
+    barObj.position.set(b.x, -0.12, b.z); barObj.scale.set(1, Math.max(0.004, barH[i]), 1); barObj.updateMatrix();
+    bars.setMatrixAt(i, barObj.matrix);
+    const c = 0.3 + barH[i] * 1.3 + hit * 1.2;
+    bars.instanceColor.setXYZ(i, c * 0.9, c * 0.94, c);
+  }
+  bars.instanceMatrix.needsUpdate = true; bars.instanceColor.needsUpdate = true;
+  pool.material.opacity = 0.07 + energy * 0.1 + hit * 0.25;
+
+  ledMat.color.setRGB(0.9, 0.94, 1).multiplyScalar((playing ? 2.2 : 1.0) + pulse * (playing ? 1.2 : 0.4) + energy * 1.5 + hit * 4);
   startRing.material.color.setRGB(0.9, 0.94, 1).multiplyScalar(playing ? 2.4 : 1.0);
 
   // gentle camera parallax
