@@ -86,7 +86,7 @@ const barH = new Float32Array(VIS_N);
 const barInfo = Array.from({ length: VIS_N }, (_, i) => {
   const a = (i / VIS_N) * Math.PI * 2;                 // 0 = front (towards the camera)
   const fromBack = Math.abs(Math.PI - a) / Math.PI;     // 0 behind the deck … 1 at the front
-  return { x: Math.sin(a) * VIS_R, z: Math.cos(a) * VIS_R, lag: fromBack * VIS_LAG,
+  return { x: Math.sin(a) * VIS_R, z: Math.cos(a) * VIS_R, lag: fromBack * VIS_LAG, f: fromBack,
     reach: 1 - 0.82 * Math.pow(fromBack, 1.4),          // front bars stay low so they don't hide the deck
     seed: (i * 2.399) % (Math.PI * 2) };
 });
@@ -362,8 +362,63 @@ addEventListener("player:waveform", (e) => {
     const l = (samples[i] - mn) / Math.max(0.04, mx - mn);
     out[i] = g * (0.3 + 0.7 * l);
   }
-  wave = { s: out };
+  wave = { s: out, ...beatMap(samples, durMs / 1000) };
+  stage.dataset.beat = `${wave.bpm.toFixed(2)} bpm, confidence ${wave.cw.toFixed(2)}`; // handy when tuning
 });
+
+// ── estimated bands from the loudness waveform ──────────────
+// Only ~10 loudness values a second are available (no raw audio), so the "bands" are inferred:
+//   kick  – the song's beat grid (tempo + phase found by comb-filtering the loudness rises),
+//           pulsing on each beat as strongly as the rise measured there
+//   mid   – the loudness itself (`loud`)
+//   high  – fast pulses on the beat subdivisions, scaled by how busy the passage is
+// `cw` (0–1) is how clearly the song has a beat; low-confidence songs fall back to raw rises.
+function beatMap(samples, dur) {
+  const n = samples.length, sr = n / dur;
+  const rise = new Float32Array(n);
+  for (let i = 1; i < n; i++) rise[i] = Math.max(0, samples[i] - samples[i - 1]);
+  const at = (t) => { const x = t * sr; if (x < 0 || x >= n - 1) return 0; const i = Math.floor(x), f = x - i; return rise[i] * (1 - f) + rise[i + 1] * f; };
+  // tempo + phase: the grid whose beats catch the most rises (and whose off-beats catch the fewest)
+  let best = { score: -1, bpm: 120, ph: 0 };
+  const perBpm = [];
+  for (let bpm = 70; bpm <= 180; bpm += 0.25) {
+    const P = 60 / bpm;
+    let bb = -1, bph = 0;
+    for (let ph = 0; ph < P; ph += 0.02) {
+      let on = 0, off = 0, k = 0;
+      for (let t = ph; t < dur; t += P) { on += at(t); off += at(t + P / 2); k++; }
+      const score = ((on - 0.5 * off) / k) * (1 - 0.15 * Math.abs(Math.log2(bpm / 120)));
+      if (score > bb) { bb = score; bph = ph; }
+    }
+    perBpm.push(bb);
+    if (bb > best.score) best = { score: bb, bpm, ph: bph };
+  }
+  const med = Float32Array.from(perBpm).sort()[perBpm.length >> 1];
+  const cw = Math.min(1, Math.max(0, (best.score / Math.max(1e-6, med) - 1.6) / 1.2));
+  // rises normalised so a typical strong hit ≈ 1
+  const ref = Float32Array.from(rise).sort()[Math.floor(n * 0.92)] || 1e-3;
+  const on = Float32Array.from(rise, (v) => Math.min(1.5, v / ref));
+  // kick strength for every beat of the grid: the strongest rise within ±0.12 s of it
+  const P = 60 / best.bpm, beats = new Float32Array(Math.ceil(dur / P) + 2);
+  for (let k = 0; k < beats.length; k++) {
+    const t = best.ph + k * P;
+    let m = 0;
+    for (let i = Math.max(0, Math.floor((t - 0.12) * sr)); i <= Math.min(n - 1, Math.ceil((t + 0.12) * sr)); i++) m = Math.max(m, on[i]);
+    beats[k] = Math.min(1, m);
+  }
+  // how busy each moment is: average sample-to-sample change over ±1 s
+  const w = Math.max(2, Math.round(sr)), busyRaw = new Float32Array(n);
+  for (let i = 1; i < n; i++) {
+    let sum = 0, c = 0;
+    for (let j = Math.max(1, i - w); j <= Math.min(n - 1, i + w); j++) { sum += Math.abs(samples[j] - samples[j - 1]); c++; }
+    busyRaw[i] = sum / c;
+  }
+  const bref = Float32Array.from(busyRaw).sort()[Math.floor(n * 0.9)] || 1e-3;
+  const busy = Float32Array.from(busyRaw, (v) => Math.min(1, v / bref));
+  return { bpm: best.bpm, ph: best.ph, cw, on, beats, busy, sr };
+}
+const atS = (arr, t) => { const x = t * wave.sr; if (x < 0 || x >= arr.length - 1) return 0; const i = Math.floor(x), f = x - i; return arr[i] * (1 - f) + arr[i + 1] * f; };
+const flick = (i, k) => { const v = Math.sin(i * 91.7 + k * 13.3) * 43758.5; return v - Math.floor(v); };
 // loudness 0–1 at time t (seconds), stretched to the track's own dynamic range
 const loud = (t) => {
   if (!wave || !durMs || t < 0) return 0;
@@ -474,25 +529,39 @@ function frame() {
   // visualiser: read the waveform at the live position (extrapolated between progress events)
   const live = playing && landed && wave;
   const now = live ? progress * durMs / 1000 + Math.min(0.6, elapsed - posAt) : 0;
-  const energy = live ? loud(now) : 0;
-  const hit = live ? Math.max(0, energy - loud(now - 0.25)) : 0; // sudden rise = a hit
+  let kick = 0, mid = 0, high = 0, sub = 0;
+  if (live) {
+    mid = loud(now);
+    const P = 60 / wave.bpm, k = Math.floor((now - wave.ph) / P), since = now - (wave.ph + k * P);
+    const grid = k >= 0 ? (wave.beats[k] || 0) * Math.exp(-since / 0.13) : 0;
+    kick = Math.min(1, wave.cw * grid + (1 - 0.5 * wave.cw) * 0.9 * atS(wave.on, now));
+    const div = wave.bpm > 120 ? 2 : 4, Ps = P / div; // 8ths at fast tempos, 16ths at slow ones
+    sub = Math.floor((now - wave.ph) / Ps);
+    const sinceS = now - (wave.ph + sub * Ps);
+    high = Math.min(1, atS(wave.busy, now) * (wave.cw * 0.8 * Math.exp(-sinceS / 0.05) + 0.3) * (0.6 + 0.4 * mid));
+  }
+  const energy = mid, hit = kick;
   for (let i = 0; i < VIS_N; i++) {
     const b = barInfo[i];
     let target = 0.015 + 0.01 * Math.sin(t * 1.3 + b.seed); // idle: a faint shimmer
     if (live) {
-      const v = loud(now - b.lag);
-      target = Math.pow(v, 1.3) * (0.75 + 0.25 * Math.sin(t * 7 + b.seed)) * 1.1 * b.reach + 0.02;
+      // behind the deck = kick, the sides = highs, mids ripple round the whole ring
+      const wB = (1 - b.f) * (1 - b.f), wH = 1 - Math.abs(2 * b.f - 1), wM = 0.45 + 0.4 * b.f;
+      const hi = high * (flick(i, sub) > 0.45 ? 1 : 0.3);
+      const v = kick * wB * 1.2 + hi * wH * 0.9 + Math.pow(loud(now - b.lag), 1.3) * wM * 0.75;
+      target = Math.min(1.25, v) * (0.85 + 0.15 * Math.sin(t * 7 + b.seed)) * b.reach + 0.02;
     }
     barH[i] += (target - barH[i]) * Math.min(1, dt * (target > barH[i] ? 18 : 5)); // quick attack, slower fall
     barObj.position.set(b.x, -0.12, b.z); barObj.scale.set(1, Math.max(0.004, barH[i]), 1); barObj.updateMatrix();
     bars.setMatrixAt(i, barObj.matrix);
-    const c = 0.3 + barH[i] * 1.3 + hit * 1.2;
+    const c = 0.3 + barH[i] * 1.3 + hit * (1 - b.f) * 1.0;
     bars.instanceColor.setXYZ(i, c * 0.9, c * 0.94, c);
   }
   bars.instanceMatrix.needsUpdate = true; bars.instanceColor.needsUpdate = true;
-  pool.material.opacity = 0.07 + energy * 0.1 + hit * 0.25;
+  pool.material.opacity = 0.07 + energy * 0.08 + hit * 0.22;
+  bloom.strength = 0.5 + hit * 0.12;
 
-  ledMat.color.setRGB(0.9, 0.94, 1).multiplyScalar((playing ? 2.2 : 1.0) + pulse * (playing ? 1.2 : 0.4) + energy * 1.5 + hit * 4);
+  ledMat.color.setRGB(0.9, 0.94, 1).multiplyScalar((playing ? 2.2 : 1.0) + pulse * (playing ? 1.2 : 0.4) + energy * 1.2 + hit * 2.5);
   startRing.material.color.setRGB(0.9, 0.94, 1).multiplyScalar(playing ? 2.4 : 1.0);
 
   // gentle camera parallax
