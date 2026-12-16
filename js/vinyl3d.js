@@ -75,13 +75,13 @@ scene.add(pool);
 // ── visualiser: "liquid light" behind the deck ─────────────────────────────
 // A camera-facing plane far behind everything, filled with domain-warped noise in colours taken
 // from the playing track's artwork, masked to a soft cloud centred behind the turntable.
-// It reacts to the estimated bands (see beatMap): kick = swell + a ripple pushing out through
+// It reacts to the estimated bands from js/beat.js: kick = swell + a ripple pushing out through
 // the colour, mid = brightness, size and flow speed, high = glittering specks. Additive, so
 // black stays black when it's quiet.
 const aura = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({
   transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
   uniforms: {
-    uTime: { value: 0 }, uKick: { value: 0 }, uMid: { value: 0 }, uHigh: { value: 0 }, uOn: { value: 0 },
+    uTime: { value: 0 }, uClock: { value: 0 }, uKick: { value: 0 }, uMid: { value: 0 }, uHigh: { value: 0 }, uOn: { value: 0 },
     uAspect: { value: 1 }, uCenter: { value: new THREE.Vector2(0.5, 0.45) }, uRip: { value: 0 }, uRipAmp: { value: 0 },
     uC0: { value: new THREE.Color(0x6b2bff) }, uC1: { value: new THREE.Color(0xff3d9a) },
     uC2: { value: new THREE.Color(0x19d3ff) }, uC3: { value: new THREE.Color(0xffb13d) },
@@ -90,7 +90,7 @@ const aura = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMater
     varying vec2 vUv;
     void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
   fragmentShader: /* glsl */ `
-    uniform float uTime, uKick, uMid, uHigh, uOn, uAspect, uRip, uRipAmp;
+    uniform float uTime, uClock, uKick, uMid, uHigh, uOn, uAspect, uRip, uRipAmp;
     uniform vec2 uCenter;
     uniform vec3 uC0, uC1, uC2, uC3;
     varying vec2 vUv;
@@ -121,8 +121,13 @@ const aura = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMater
       float inten = uOn * (0.25 + 0.5 * uMid + 0.55 * uKick);
       vec3 c = col * (0.2 + 1.5 * f * f) * inten * mask;
       c += col * rip * 0.7 * mask * uOn;
-      vec2 g = floor(vUv * vec2(uAspect, 1.0) * 240.0);                  // highs: glitter
-      c += vec3(step(1.0 - 0.025 * uHigh, hash(g + floor(t * 30.0)))) * uHigh * mask * uOn * 0.55;
+      // highs: soft round sparkles that drift with the liquid and twinkle smoothly (real-time clock,
+      // so they animate every frame rather than stepping with the flow)
+      vec2 sp = (vUv * vec2(uAspect, 1.0) + q * 0.04) * 90.0, cell = floor(sp), fr = fract(sp) - 0.5;
+      float h = hash(cell), ph = hash(cell + 7.1) * 6.2831;
+      float tw = pow(max(0.0, sin(uClock * (2.0 + 3.0 * h) + ph)), 6.0);
+      float star = step(0.93, h) * tw * smoothstep(0.22, 0.0, length(fr + (vec2(hash(cell + 3.3), hash(cell + 5.9)) - 0.5) * 0.4));
+      c += mix(vec3(1.0), col, 0.35) * star * uHigh * mask * uOn * 1.1;
       gl_FragColor = vec4(c, 1.0);
     }`,
 }));
@@ -133,28 +138,8 @@ const auraU = aura.material.uniforms, auraC = [auraU.uC0.value, auraU.uC1.value,
 auraC.forEach((c, k) => auraTarget[k].copy(c));
 let auraFlow = 0, ripT0 = -9, ripA = 0, kickPrev = 0;
 
-// 4 vivid, distinct colours from a track's artwork (falls back to hues of its own for grey art)
-function paletteFrom(img, seed) {
-  const N = 40, c = document.createElement("canvas"); c.width = c.height = N;
-  const g = c.getContext("2d"); g.drawImage(img, 0, 0, N, N);
-  const d = g.getImageData(0, 0, N, N).data, px = [], col = new THREE.Color();
-  for (let i = 0; i < d.length; i += 4) {
-    const hsl = {}; col.setRGB(d[i] / 255, d[i + 1] / 255, d[i + 2] / 255, THREE.SRGBColorSpace).getHSL(hsl, THREE.SRGBColorSpace);
-    if (hsl.s > 0.2 && hsl.l > 0.12 && hsl.l < 0.9) px.push(hsl);
-  }
-  const score = (h) => h.s * (1 - Math.abs(h.l - 0.5) * 1.4);
-  px.sort((a, b) => score(b) - score(a));
-  const hueGap = (a, b) => { const x = Math.abs(a - b); return Math.min(x, 1 - x); };
-  const picks = [];
-  for (const h of px) { if (picks.every((q) => hueGap(q.h, h.h) > 0.08)) picks.push(h); if (picks.length === 4) break; }
-  for (let k = picks.length; k < 4; k++) picks.push({ h: ((picks[0] ? picks[0].h : seed * 0.618) + k * 0.23) % 1, s: 0.8, l: 0.5 });
-  return picks.map((h) => new THREE.Color().setHSL(h.h, Math.max(0.7, h.s), 0.52, THREE.SRGBColorSpace));
-}
-function auraFor(r) {
-  const img = r.art.image;
-  if (!img || !img.complete || !img.naturalWidth) return setTimeout(() => deckRec === r && auraFor(r), 200);
-  paletteFrom(img, r.i).forEach((c, k) => auraTarget[k].copy(c));
-}
+// colours follow the playing track's artwork (picked in js/beat.js)
+addEventListener("beat:palette", (e) => e.detail.palette.forEach((c, k) => auraTarget[k].setRGB(c[0], c[1], c[2], THREE.SRGBColorSpace)));
 
 // ── materials ───────────────────────────────────────────────
 const M = {
@@ -406,95 +391,13 @@ function onTrack(index, now) {
   if (deckRec) fly(deckRec, false, now);
   deckRec = next;
   fly(next, true, now);
-  auraFor(next);
 }
 
 // ── player state from main.js ───────────────────────────────
 let playing = false, progress = 0, spinVel = 0, clock = new THREE.Clock(), elapsed = 0;
 addEventListener("player:track", (e) => onTrack(e.detail.index, elapsed));
 addEventListener("player:state", (e) => (playing = e.detail.playing));
-let posAt = 0, durMs = 0, wave = null;
-addEventListener("player:progress", (e) => { progress = e.detail.f; posAt = elapsed; if (e.detail.dur) durMs = e.detail.dur; });
-addEventListener("player:track", () => (wave = null));
-addEventListener("player:waveform", (e) => {
-  const { samples, dur } = e.detail;
-  if (dur) durMs = dur;
-  // mix the track-wide level with the level against the surrounding ~3 s, so the beats inside a
-  // loud passage still stand out instead of every bar maxing out
-  const n = samples.length, sorted = Float32Array.from(samples).sort();
-  const lo = sorted[Math.floor(n * 0.05)], hi = sorted[Math.floor(n * 0.995)] || 1;
-  const w = Math.max(3, Math.round((1500 / (durMs || 180000)) * n)), out = new Float32Array(n);
-  for (let i = 0; i < n; i++) {
-    let mn = 1, mx = 0;
-    for (let j = Math.max(0, i - w); j <= Math.min(n - 1, i + w); j++) { const v = samples[j]; if (v < mn) mn = v; if (v > mx) mx = v; }
-    const g = Math.min(1, Math.max(0, (samples[i] - lo) / Math.max(0.05, hi - lo)));
-    const l = (samples[i] - mn) / Math.max(0.04, mx - mn);
-    out[i] = g * (0.3 + 0.7 * l);
-  }
-  wave = { s: out, ...beatMap(samples, durMs / 1000) };
-  stage.dataset.beat = `${wave.bpm.toFixed(2)} bpm, confidence ${wave.cw.toFixed(2)}`; // handy when tuning
-});
-
-// ── estimated bands from the loudness waveform ──────────────
-// Only ~10 loudness values a second are available (no raw audio), so the "bands" are inferred:
-//   kick  – the song's beat grid (tempo + phase found by comb-filtering the loudness rises),
-//           pulsing on each beat as strongly as the rise measured there
-//   mid   – the loudness itself (`loud`)
-//   high  – fast pulses on the beat subdivisions, scaled by how busy the passage is
-// `cw` (0–1) is how clearly the song has a beat; low-confidence songs fall back to raw rises.
-function beatMap(samples, dur) {
-  const n = samples.length, sr = n / dur;
-  const rise = new Float32Array(n);
-  for (let i = 1; i < n; i++) rise[i] = Math.max(0, samples[i] - samples[i - 1]);
-  const at = (t) => { const x = t * sr; if (x < 0 || x >= n - 1) return 0; const i = Math.floor(x), f = x - i; return rise[i] * (1 - f) + rise[i + 1] * f; };
-  // tempo + phase: the grid whose beats catch the most rises (and whose off-beats catch the fewest)
-  let best = { score: -1, bpm: 120, ph: 0 };
-  const perBpm = [];
-  for (let bpm = 70; bpm <= 180; bpm += 0.25) {
-    const P = 60 / bpm;
-    let bb = -1, bph = 0;
-    for (let ph = 0; ph < P; ph += 0.02) {
-      let on = 0, off = 0, k = 0;
-      for (let t = ph; t < dur; t += P) { on += at(t); off += at(t + P / 2); k++; }
-      const score = ((on - 0.5 * off) / k) * (1 - 0.15 * Math.abs(Math.log2(bpm / 120)));
-      if (score > bb) { bb = score; bph = ph; }
-    }
-    perBpm.push(bb);
-    if (bb > best.score) best = { score: bb, bpm, ph: bph };
-  }
-  const med = Float32Array.from(perBpm).sort()[perBpm.length >> 1];
-  const cw = Math.min(1, Math.max(0, (best.score / Math.max(1e-6, med) - 1.6) / 1.2));
-  // rises normalised so a typical strong hit ≈ 1
-  const ref = Float32Array.from(rise).sort()[Math.floor(n * 0.92)] || 1e-3;
-  const on = Float32Array.from(rise, (v) => Math.min(1.5, v / ref));
-  // kick strength for every beat of the grid: the strongest rise within ±0.12 s of it
-  const P = 60 / best.bpm, beats = new Float32Array(Math.ceil(dur / P) + 2);
-  for (let k = 0; k < beats.length; k++) {
-    const t = best.ph + k * P;
-    let m = 0;
-    for (let i = Math.max(0, Math.floor((t - 0.12) * sr)); i <= Math.min(n - 1, Math.ceil((t + 0.12) * sr)); i++) m = Math.max(m, on[i]);
-    beats[k] = Math.min(1, m);
-  }
-  // how busy each moment is: average sample-to-sample change over ±1 s
-  const w = Math.max(2, Math.round(sr)), busyRaw = new Float32Array(n);
-  for (let i = 1; i < n; i++) {
-    let sum = 0, c = 0;
-    for (let j = Math.max(1, i - w); j <= Math.min(n - 1, i + w); j++) { sum += Math.abs(samples[j] - samples[j - 1]); c++; }
-    busyRaw[i] = sum / c;
-  }
-  const bref = Float32Array.from(busyRaw).sort()[Math.floor(n * 0.9)] || 1e-3;
-  const busy = Float32Array.from(busyRaw, (v) => Math.min(1, v / bref));
-  return { bpm: best.bpm, ph: best.ph, cw, on, beats, busy, sr };
-}
-const atS = (arr, t) => { const x = t * wave.sr; if (x < 0 || x >= arr.length - 1) return 0; const i = Math.floor(x), f = x - i; return arr[i] * (1 - f) + arr[i + 1] * f; };
-
-// loudness 0–1 at time t (seconds), stretched to the track's own dynamic range
-const loud = (t) => {
-  if (!wave || !durMs || t < 0) return 0;
-  const n = wave.s.length, x = Math.min(n - 1.001, (t * 1000 / durMs) * n);
-  const i = Math.floor(x), f = x - i;
-  return wave.s[i] * (1 - f) + wave.s[i + 1] * f;
-};
+addEventListener("player:progress", (e) => (progress = e.detail.f));
 
 // ── pointer: hover tooltips, click to choose ────────────────
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(-9, -9), pointer = { x: 0, y: 0 };
@@ -595,20 +498,10 @@ function frame() {
 
   // lights: the silver LED ring breathes, brighter while playing
   const pulse = 0.5 + 0.5 * Math.sin(t * (playing ? 2.2 : 1.1));
-  // visualiser: read the waveform at the live position (extrapolated between progress events)
-  const live = playing && landed && wave;
-  const now = live ? progress * durMs / 1000 + Math.min(0.6, elapsed - posAt) : 0;
-  let kick = 0, mid = 0, high = 0, sub = 0;
-  if (live) {
-    mid = loud(now);
-    const P = 60 / wave.bpm, k = Math.floor((now - wave.ph) / P), since = now - (wave.ph + k * P);
-    const grid = k >= 0 ? (wave.beats[k] || 0) * Math.exp(-since / 0.13) : 0;
-    kick = Math.min(1, wave.cw * grid + (1 - 0.5 * wave.cw) * 0.9 * atS(wave.on, now));
-    const div = wave.bpm > 120 ? 2 : 4, Ps = P / div; // 8ths at fast tempos, 16ths at slow ones
-    sub = Math.floor((now - wave.ph) / Ps);
-    const sinceS = now - (wave.ph + sub * Ps);
-    high = Math.min(1, atS(wave.busy, now) * (wave.cw * 0.8 * Math.exp(-sinceS / 0.05) + 0.3) * (0.6 + 0.4 * mid));
-  }
+  // visualiser: estimated kick / mid / high at the live play position (js/beat.js)
+  const B = window.Beat ? Beat.bands() : null;
+  const live = !!(playing && landed && B && B.live);
+  const kick = live ? B.kick : 0, mid = live ? B.mid : 0, high = live ? B.high : 0;
   const energy = mid, hit = kick;
   // liquid light: flow speeds up with the music, kicks send a ripple out through the colour
   if (kick > 0.5 && kickPrev <= 0.5) { ripT0 = t; ripA = kick; }
@@ -616,7 +509,7 @@ function frame() {
   auraFlow += dt * (live ? 0.25 + 1.2 * mid : 0.12);
   const on = live ? 1 : deckRec ? 0.12 : 0.05;
   auraU.uOn.value += (on - auraU.uOn.value) * Math.min(1, dt * (on > auraU.uOn.value ? 1.5 : 0.8));
-  auraU.uTime.value = auraFlow;
+  auraU.uTime.value = auraFlow; auraU.uClock.value = t;
   auraU.uKick.value += (kick - auraU.uKick.value) * Math.min(1, dt * 20);
   auraU.uMid.value += (mid - auraU.uMid.value) * Math.min(1, dt * 6);
   auraU.uHigh.value = high;

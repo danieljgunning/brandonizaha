@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=UnifrakturMaguntia&family=IM+Fell+English+SC&family=EB+Garamond:wght@500&family=JetBrains+Mono:wght@400;600&family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=20261216i">
+<link rel="stylesheet" href="css/style.css?v=20261216j">
 </head>
 <body>
 <div class="grain" aria-hidden="true"></div>
@@ -17,7 +17,7 @@
 <!-- HERO -->
 <section class="hero" id="top">
   <div class="hero-beams" aria-hidden="true"><span></span><span></span><span></span></div>
-  <h1 class="hero-title">
+  <h1 class="hero-title" data-liquid="orb" data-liquid-k="1.1" data-liquid-pad="90">
     <span class="chrome-text sweep" data-text="Brandon">Brandon</span>
     <span class="chrome-text sweep" data-text="Izaha">Izaha</span>
   </h1>
@@ -25,7 +25,7 @@
 
 <!-- MUSIC -->
 <section class="section music" id="music">
-  <div class="section-head">
+  <div class="section-head" data-liquid="line" data-liquid-k="0.85" data-liquid-pad="9">
     <h2 class="chrome-text">Music</h2>
   </div>
 
@@ -65,7 +65,7 @@
 
 <!-- GALLERY -->
 <section class="section" id="gallery">
-  <div class="section-head">
+  <div class="section-head" data-liquid="line" data-liquid-k="0.85" data-liquid-pad="9">
     <h2 class="chrome-text">Gallery</h2>
   </div>
   <div class="wall" id="wall"></div>
@@ -73,26 +73,28 @@
 
 <!-- CONTACT -->
 <section class="section contact" id="contact">
-  <div class="links">
+  <div class="links" data-liquid="orb" data-liquid-k="0.55" data-liquid-pad="80">
     <a class="btn chrome-btn" href="https://www.instagram.com/brandonizaha/" target="_blank" rel="noopener">Instagram</a>
     <a class="btn ghost-btn" href="https://soundcloud.com/5ume" target="_blank" rel="noopener">SoundCloud</a>
   </div>
 </section>
 
-<footer class="foot mono dim">© <span id="yr"></span></footer>
+<footer class="foot mono dim" data-liquid="line" data-liquid-k="0.6" data-liquid-pad="8">© <span id="yr"></span></footer>
 
 <div class="lightbox" id="lightbox" hidden><img alt=""><p class="mono"></p></div>
 
 <script src="https://w.soundcloud.com/player/api.js" onerror="console.warn('SoundCloud API unavailable')"></script>
-<script src="js/tracks.js?v=20261216i"></script>
-<script src="js/content.js?v=20261216i"></script>
-<script src="js/main.js?v=20261216i"></script>
+<script src="js/tracks.js?v=20261216j"></script>
+<script src="js/content.js?v=20261216j"></script>
+<script src="js/beat.js?v=20261216j"></script>
+<script src="js/main.js?v=20261216j"></script>
+<script src="js/liquid.js?v=20261216j"></script>
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
   "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
 } }
 </script>
-<script type="module" src="js/vinyl3d.js?v=20261216i"></script>
+<script type="module" src="js/vinyl3d.js?v=20261216j"></script>
 </body>
 </html>
