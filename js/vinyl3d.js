@@ -520,7 +520,10 @@ function frame() {
   if (kick > 0.5 && kickPrev <= 0.5) { ripT0 = t; ripA = kick; }
   kickPrev = kick;
   auraFlow += dt * (live ? 0.25 + 1.2 * mid : 0.12);
-  const on = live ? 1 : deckRec ? 0.12 : 0.05;
+  // while music plays, js/liquid.js spreads this colour across the whole page; the stage's own
+  // cloud steps aside then so the two don't double up (it keeps its dim idle glow otherwise)
+  const pageWide = !!(window.LiquidPage && LiquidPage.on);
+  const on = live ? (pageWide ? 0 : 1) : deckRec ? 0.12 : 0.05;
   auraU.uOn.value += (on - auraU.uOn.value) * Math.min(1, dt * (on > auraU.uOn.value ? 1.5 : 0.8));
   auraU.uTime.value = auraFlow; auraU.uClock.value = t;
   auraU.uKick.value += (kick - auraU.uKick.value) * Math.min(1, dt * 20);
