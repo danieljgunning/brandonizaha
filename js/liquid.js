@@ -3,7 +3,8 @@
 //
 // 1. Chrome glows (always on). Liquid *chrome*, not colour: grey metal with bright reflections
 //    sliding through it (the client wants the page outside the turntable to stay silver/chrome).
-//      [data-liquid="orb"]   soft elliptical cloud behind the element (hero name, contact links)
+//      [data-liquid="orb"]   soft cloud behind the element (hero name; data-liquid-core darkens
+//                            the middle so the chrome logo stands out against it)
 //      [data-liquid="line"]  glowing hairline along the element's top edge (section dividers, footer)
 //      gallery hover         a halo that blooms behind the hovered photo
 //    Options per element: data-liquid-k (strength), data-liquid-pad (glow size in CSS px),
@@ -47,6 +48,7 @@
     uniform vec2 uSize;     // region canvas size, CSS px
     uniform vec4 uEl;       // the element inside the canvas: x, y, w, h (CSS px, canvas-local)
     uniform vec3 uKind;     // kind (0 orb, 1 line, 2 halo), strength, pad
+    uniform float uCore;    // orb only: how dark the core directly behind the element is (0..1)
     uniform float uTime, uKick, uMid, uLive;
     uniform vec2 uMouse;    // page CSS px
     out vec4 o;
@@ -55,28 +57,36 @@
     void main() {
       vec2 lp = vec2(gl_FragCoord.x, uView.y - gl_FragCoord.y) / uView * uSize; // canvas-local CSS px, y down
       vec2 c = uEl.xy + uEl.zw * 0.5;
+      vec2 px = uOrigin + lp;                                     // page CSS px
+      vec2 toM = px - uMouse; float near = exp(-dot(toM, toM) / (260.0 * 260.0));
+      vec2 p = px / 420.0 + normalize(toM + 1e-3) * near * 0.06; // the cursor stirs the liquid
+      float t = uTime;
+      vec2 q = vec2(fbm(p + vec2(0.0, t * 0.11)), fbm(p + vec2(5.2, 1.3) - t * 0.09));
+      // the liquid itself pushes every edge in and out, so a glow trails off in wisps rather
+      // than ending along an ellipse or a line
+      float wob = (q.x - 0.5) * 1.2 + (q.y - 0.5) * 0.7;
       float mask = 0.0, line = 0.0;
-      if (uKind.x < 0.5) {            // orb: an ellipse that reaches zero inside the canvas (no corners)
+      if (uKind.x < 0.5) {            // orb: a cloud inside the ellipse inscribed in its canvas
         vec2 e = (lp - uSize * 0.5) / (uSize * 0.5);
-        float d = length(e);
-        mask = uKind.y * exp(-d * d * 2.6) * (1.0 - smoothstep(0.45, 0.98, d));
-      } else if (uKind.x < 1.5) {     // line along the element's top edge
-        float dy = abs(lp.y - uEl.y), fx = clamp(min(lp.x - uEl.x, uEl.x + uEl.z - lp.x) / (uEl.z * 0.18), 0.0, 1.0);
-        line = uKind.y * fx * (exp(-dy * dy / 1.2) + 0.5 * exp(-dy * dy / (uKind.z * uKind.z)));
-      } else {                        // halo around a box, gone well before the canvas edge
-        float d = max(sdBox(lp - c, uEl.zw * 0.5), 0.0) / uKind.z;
-        mask = uKind.y * exp(-d * d * 3.0) * (1.0 - smoothstep(0.7, 1.35, d));
+        float d = length(e), dw = d * (1.0 + wob);
+        mask = uKind.y * exp(-dw * dw * 2.4) * (1.0 - smoothstep(0.5, 1.0, d));
+        if (uCore > 0.0) {            // a dark core right behind the element (the logo), so it stands out
+          float db = max(sdBox(lp - c, uEl.zw * vec2(0.46, 0.4)), 0.0) / uKind.z;
+          mask *= mix(1.0 - uCore, 1.0, smoothstep(0.0, 1.2, db + wob * 0.6));
+        }
+      } else if (uKind.x < 1.5) {     // line along the element's top edge, ends dissolving unevenly
+        float dy = abs(lp.y - uEl.y);
+        float fx = clamp((min(lp.x - uEl.x, uEl.x + uEl.z - lp.x) + wob * uEl.z * 0.1) / (uEl.z * 0.22), 0.0, 1.0);
+        line = uKind.y * fx * fx * (exp(-dy * dy / 1.2) + 0.5 * exp(-dy * dy / (uKind.z * uKind.z)));
+      } else {                        // halo around a box, wispy, gone well before the canvas edge
+        float d = max(sdBox(lp - c, uEl.zw * 0.5), 0.0) / uKind.z, dw = d * (1.0 + wob);
+        mask = uKind.y * exp(-dw * dw * 3.0) * (1.0 - smoothstep(0.7, 1.35, d));
       }
       vec2 ed = min(lp, uSize - lp);
       mask *= smoothstep(0.0, uKind.z * 0.5, ed.x) * smoothstep(0.0, min(uKind.z * 0.5, uSize.y * 0.15), ed.y);
       line *= smoothstep(0.0, uKind.z, ed.y);
       float m = clamp(mask, 0.0, 1.2) + clamp(line, 0.0, 1.5);
       if (m < 0.003) { o = vec4(0.0); return; }
-      vec2 px = uOrigin + lp;                                     // page CSS px
-      vec2 toM = px - uMouse; float near = exp(-dot(toM, toM) / (260.0 * 260.0));
-      vec2 p = px / 420.0 + normalize(toM + 1e-3) * near * 0.06; // the cursor stirs the liquid
-      float t = uTime;
-      vec2 q = vec2(fbm(p + vec2(0.0, t * 0.11)), fbm(p + vec2(5.2, 1.3) - t * 0.09));
       vec2 r = vec2(fbm(p + 3.5 * q + vec2(1.7, 9.2) + t * 0.15), fbm(p + 3.5 * q + vec2(8.3, 2.8) - t * 0.13));
       float f = fbm(p + 3.5 * r);
       // liquid chrome: cool grey metal, lighter where the liquid swells, with bright reflections
@@ -148,7 +158,7 @@
   if (!gl) return;
   let U, bg = null;
   try {
-    U = setup(gl, FS_CHROME, ["uView", "uOrigin", "uSize", "uEl", "uKind", "uTime", "uKick", "uMid", "uLive", "uMouse"]);
+    U = setup(gl, FS_CHROME, ["uView", "uOrigin", "uSize", "uEl", "uKind", "uCore", "uTime", "uKick", "uMid", "uLive", "uMouse"]);
   } catch (e) { console.warn("liquid light off:", e); return; }
   try {
     const cv = document.createElement("canvas");
@@ -172,7 +182,7 @@
   };
   const regions = [...document.querySelectorAll("[data-liquid]")].map((el) => {
     const kind = KIND[el.dataset.liquid] ?? 0, pad = +(el.dataset.liquidPad || 60);
-    const r = { el, kind, pad, k: +(el.dataset.liquidK || 0.6), boost: 0, ...makeCanvas(el, "liquid-" + el.dataset.liquid) };
+    const r = { el, kind, pad, k: +(el.dataset.liquidK || 0.6), core: +(el.dataset.liquidCore || 0), ...makeCanvas(el, "liquid-" + el.dataset.liquid) };
     if (kind === KIND.line) Object.assign(r.cv.style, { left: "0", top: `${-pad * 2}px`, width: "100%", height: `${pad * 4}px` });
     else {
       const py = +(el.dataset.liquidPadY || pad);
@@ -199,12 +209,11 @@
   const mouse = { x: -1e5, y: -1e5 };
   addEventListener("pointermove", (e) => { mouse.x = e.pageX; mouse.y = e.pageY; }, { passive: true });
   document.addEventListener("pointerleave", () => { mouse.x = mouse.y = -1e5; });
-  let hoverFrame = null, btnOn = false;
+  let hoverFrame = null;
   document.addEventListener("pointerover", (e) => {
     const t = e.target.closest ? e.target : null;
     const f = t && t.closest("#wall .frame");
     if (f) hoverFrame = f; else if (!(t && t.closest("#wall"))) hoverFrame = null;
-    btnOn = !!(t && t.closest(".links .btn"));
   });
   document.addEventListener("pointerout", (e) => { const rt = e.relatedTarget; if (!rt || !rt.closest || !rt.closest("#wall .frame")) hoverFrame = null; });
 
@@ -218,7 +227,7 @@
     gl.uniform2f(U.uOrigin, cvRect.left + scrollX, cvRect.top + scrollY);
     gl.uniform2f(U.uSize, cvRect.width, cvRect.height);
     gl.uniform4f(U.uEl, elRect.left - cvRect.left, elRect.top - cvRect.top, elRect.width, elRect.height);
-    gl.uniform3f(U.uKind, r.kind, kindK, r.pad);
+    gl.uniform3f(U.uKind, r.kind, kindK, r.pad); gl.uniform1f(U.uCore, r.core || 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     r.ctx.clearRect(0, 0, w, h);
@@ -263,15 +272,13 @@
     if (!still) flow += dt * (0.18 + liveS * (0.2 + 1.0 * midS));
     for (let k = 0; k < 4; k++) for (let j = 0; j < 3; j++) pal[k][j] += (target[k][j] - pal[k][j]) * Math.min(1, dt * 1.2);
     if (bg) drawBackdrop(now, dt, B, kickS, midS, flow);
-    if (still && drewStill && !hoverFrame && !btnOn) return;
+    if (still && drewStill && !hoverFrame) return;
 
     gl.uniform1f(U.uTime, flow); gl.uniform1f(U.uKick, kickS); gl.uniform1f(U.uMid, midS); gl.uniform1f(U.uLive, liveS);
     gl.uniform2f(U.uMouse, mouse.x, mouse.y);
     for (const r of regions) {
       if (!near.has(r.cv)) continue;
-      let k = r.k;
-      if (r.el.matches(".links")) { r.boost += ((btnOn ? 1 : 0) - r.boost) * Math.min(1, dt * 5); k += r.boost * 0.45; }
-      draw(r, k, r.el.getBoundingClientRect(), r.cv.getBoundingClientRect());
+      draw(r, r.k, r.el.getBoundingClientRect(), r.cv.getBoundingClientRect());
     }
     if (halo && near.has(wall)) {
       const hf = hoverFrame && hoverFrame.classList.contains("shown") ? hoverFrame : null; // not before it wipes in
