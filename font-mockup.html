@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Font groups — mock-up</title>
+<title>Font groups, round 2 — mock-up</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=UnifrakturMaguntia&family=IM+Fell+English+SC&family=EB+Garamond:wght@500&family=JetBrains+Mono:wght@400;600&family=Texturina:ital,opsz,wght@0,12..72,100..900;1,12..72,100..900&family=Cinzel:wght@500;600;700&family=Grenze+Gotisch:wght@400..800&family=Grenze:ital,wght@0,400;0,500;0,600;1,400&family=Fruktur&family=Germania+One&family=Almendra:ital,wght@0,400;1,400&family=Almendra+SC&family=Uncial+Antiqua&family=Alegreya:ital,wght@1,500&family=Alegreya+SC:wght@500;700&family=New+Rocker&family=Metamorphous&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Uncial+Antiqua&family=Alegreya:ital,wght@1,500&family=Alegreya+SC:wght@500;700&family=Grenze+Gotisch:wght@500..900&family=Grenze:ital,wght@0,500;1,500&family=Barlow+Condensed:ital,wght@0,500;0,600;0,700;1,500&family=Pirata+One&family=Metal+Mania&family=Oswald:wght@500;600&family=Jacquard+24&family=Space+Mono:wght@400;700&family=UnifrakturCook:wght@700&family=Cinzel:wght@600;700&display=swap" rel="stylesheet">
 <style>
   :root{
     --bg:#050506; --line:rgba(255,255,255,.08); --txt:#e9eaee; --dim:#8a8d96;
@@ -54,7 +54,7 @@
     -webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 2px 0 rgba(0,0,0,.8)) drop-shadow(0 0 20px rgba(200,215,255,.16));
     align-self:flex-start;padding:0 .18em .1em 0}
   .title{font-family:var(--title);font-weight:var(--title-w,500);font-style:var(--title-style,normal);font-size:var(--title-size,1.45rem);line-height:1.2;color:#fff}
-  .mono{font-family:var(--mono);font-size:var(--mono-size,.74rem);letter-spacing:var(--mono-ls,.14em);text-transform:uppercase;color:var(--dim)}
+  .mono{font-family:var(--mono);font-weight:var(--mono-w,500);font-size:var(--mono-size,.74rem);letter-spacing:var(--mono-ls,.14em);text-transform:uppercase;color:var(--dim)}
   .caps{display:flex;justify-content:space-between;max-width:240px;color:#fff}
   .links{display:flex;gap:1rem;justify-content:center;flex-wrap:wrap;position:relative}
   .btn{font-family:var(--mono);font-size:var(--btn-size,.74rem);font-weight:var(--btn-w,600);letter-spacing:var(--btn-ls,.22em);text-transform:uppercase;text-decoration:none;padding:.95rem 1.8rem;border-radius:999px}
@@ -66,66 +66,67 @@
 </head>
 <body>
 
-<nav class="jump" aria-label="Options"><a href="#o0">Now</a><a href="#o1">1</a><a href="#o2">2</a><a href="#o3">3</a><a href="#o4">4</a><a href="#o5">5</a></nav>
+<nav class="jump" aria-label="Options"><a href="#o0">Now</a><a href="#o1">01</a><a href="#o2">02</a><a href="#o3">03</a><a href="#o4">04</a><a href="#o5">05</a></nav>
 
-<section class="opt" id="o0" style="--logo:'UnifrakturMaguntia';--head:'IM Fell English SC';--title:'EB Garamond';--mono:'JetBrains Mono'">
-  <p class="tag"><b>Now</b><span>Current site</span><span class="spec">UnifrakturMaguntia · IM Fell English SC · EB Garamond · JetBrains Mono</span></p>
+<section class="opt" id="o0" style="--logo:'Uncial Antiqua';--logo-size:clamp(3.2rem,10vw,7.8rem);--logo-lh:1.1;--head:'Uncial Antiqua';--head-size:clamp(2.2rem,4.4vw,3.6rem);--title:'Alegreya';--title-style:italic;--mono:'Alegreya SC';--mono-size:.86rem;--mono-ls:.12em;--btn-w:700;--btn-size:.82rem;--btn-ls:.16em">
+  <p class="tag"><b>Now</b><span>Current site (Uncial)</span><span class="spec">Uncial Antiqua · Alegreya Italic · Alegreya SC</span></p>
   <h1 class="logo"><span>Brandon</span><span>Izaha</span></h1>
   <div class="row">
     <div class="col"><h2 class="head">Music</h2><p class="title">O-genki desu ka? Watashi no namae wa 5ume desu.</p><p class="title">Don’t play this if you ain’t a baller.</p><p class="mono">2024</p></div>
     <div class="col"><h2 class="head">Gallery</h2><p class="mono caps"><span>09</span><span>2024.06</span></p><p class="mono">09 / 13 · 2024.06 · view post ↗</p></div>
   </div>
   <div class="links"><a class="btn chrome-btn">Instagram</a><a class="btn ghost-btn">SoundCloud</a></div>
+  <p class="why">What the site uses now, for comparison.</p>
 </section>
-<section class="opt" id="o1" style="--logo:'Germania One';--logo-lh:1;--logo-size:clamp(4rem,13vw,10rem);--head:'Germania One';--head-ls:.02em;--title:'Texturina';--title-w:400;--title-style:italic;--title-size:1.45rem;--mono:'Cinzel';--mono-size:.8rem;--mono-ls:.16em;--btn-w:700;--btn-size:.8rem;--btn-ls:.2em">
-  <p class="tag"><b>01</b><span>Broken Script</span><span class="spec">Germania One · Germania One · Texturina Italic · Cinzel</span></p>
+<section class="opt" id="o1" style="--logo:'Grenze Gotisch';--logo-w:900;--logo-lh:.92;--logo-size:clamp(4rem,13vw,10.5rem);--head:'Grenze Gotisch';--head-w:800;--title:'Grenze';--title-style:italic;--mono:'Barlow Condensed';--mono-size:.86rem;--mono-ls:.28em;--btn-w:700;--btn-size:.86rem;--btn-ls:.3em">
+  <p class="tag"><b>01</b><span>Black Gothic</span><span class="spec">Grenze Gotisch Black · Grenze Gotisch · Grenze Italic · Barlow Condensed</span></p>
   <h1 class="logo"><span>Brandon</span><span>Izaha</span></h1>
   <div class="row">
     <div class="col"><h2 class="head">Music</h2><p class="title">O-genki desu ka? Watashi no namae wa 5ume desu.</p><p class="title">Don’t play this if you ain’t a baller.</p><p class="mono">2024</p></div>
     <div class="col"><h2 class="head">Gallery</h2><p class="mono caps"><span>09</span><span>2024.06</span></p><p class="mono">09 / 13 · 2024.06 · view post ↗</p></div>
   </div>
   <div class="links"><a class="btn chrome-btn">Instagram</a><a class="btn ghost-btn">SoundCloud</a></div>
-  <p class="why">Blackletter’s sharp, broken strokes on simple, familiar letter shapes: gothic at a glance but as easy to read as a sans. A textura-style serif carries the track titles and Cinzel’s inscription capitals handle the small labels.</p>
+  <p class="why">A blackletter cut at its heaviest weight: spiked, compressed and menacing, yet every letter keeps its normal shape. Cold, wide-tracked condensed capitals for the labels.</p>
 </section>
-<section class="opt" id="o2" style="--logo:'Grenze Gotisch';--logo-w:700;--logo-lh:.98;--head:'Grenze Gotisch';--head-w:500;--title:'Grenze';--title-w:500;--title-size:1.45rem;--mono:'Grenze';--mono-size:.82rem;--mono-ls:.18em;--btn-w:600;--btn-size:.82rem;--btn-ls:.2em">
-  <p class="tag"><b>02</b><span>Gotisch</span><span class="spec">Grenze Gotisch Bold · Grenze Gotisch · Grenze · Grenze</span></p>
+<section class="opt" id="o2" style="--logo:'Pirata One';--logo-lh:.95;--logo-size:clamp(4.2rem,14vw,11rem);--head:'Pirata One';--head-size:clamp(2.8rem,5.4vw,4.6rem);--title:'Grenze';--title-style:italic;--mono:'Barlow Condensed';--mono-size:.86rem;--mono-ls:.28em;--btn-w:700;--btn-size:.86rem;--btn-ls:.3em">
+  <p class="tag"><b>02</b><span>Blade</span><span class="spec">Pirata One · Pirata One · Grenze Italic · Barlow Condensed</span></p>
   <h1 class="logo"><span>Brandon</span><span>Izaha</span></h1>
   <div class="row">
     <div class="col"><h2 class="head">Music</h2><p class="title">O-genki desu ka? Watashi no namae wa 5ume desu.</p><p class="title">Don’t play this if you ain’t a baller.</p><p class="mono">2024</p></div>
     <div class="col"><h2 class="head">Gallery</h2><p class="mono caps"><span>09</span><span>2024.06</span></p><p class="mono">09 / 13 · 2024.06 · view post ↗</p></div>
   </div>
   <div class="links"><a class="btn chrome-btn">Instagram</a><a class="btn ghost-btn">SoundCloud</a></div>
-  <p class="why">A blackletter with a clean, slightly condensed edge, paired with its own sister serif (Grenze) for everything else. The most authentic true gothic here, and still sharp rather than antique (its capital I is the traditional J-like form).</p>
+  <p class="why">Gothic letters cut with straight, knife-like strokes: sharp and aggressive but very readable. The flat cuts catch the chrome reflections hard.</p>
 </section>
-<section class="opt" id="o3" style="--logo:'Fruktur';--logo-size:clamp(3.6rem,11vw,8.6rem);--logo-lh:1.05;--head:'Almendra SC';--head-ls:.02em;--title:'Almendra';--title-w:400;--title-style:italic;--title-size:1.5rem;--mono:'Almendra SC';--mono-size:.86rem;--mono-ls:.1em;--btn-w:400;--btn-size:.84rem;--btn-ls:.14em">
-  <p class="tag"><b>03</b><span>Fraktur &amp; Manuscript</span><span class="spec">Fruktur · Almendra SC · Almendra Italic · Almendra SC</span></p>
+<section class="opt" id="o3" style="--logo:'Metal Mania';--logo-lh:1;--logo-size:clamp(4rem,13vw,10rem);--head:'Metal Mania';--head-size:clamp(2.6rem,5vw,4.2rem);--title:'Grenze';--title-style:italic;--mono:'Oswald';--mono-w:500;--mono-size:.8rem;--mono-ls:.24em;--btn-w:600;--btn-size:.8rem;--btn-ls:.26em">
+  <p class="tag"><b>03</b><span>Metal</span><span class="spec">Metal Mania · Metal Mania · Grenze Italic · Oswald</span></p>
   <h1 class="logo"><span>Brandon</span><span>Izaha</span></h1>
   <div class="row">
     <div class="col"><h2 class="head">Music</h2><p class="title">O-genki desu ka? Watashi no namae wa 5ume desu.</p><p class="title">Don’t play this if you ain’t a baller.</p><p class="mono">2024</p></div>
     <div class="col"><h2 class="head">Gallery</h2><p class="mono caps"><span>09</span><span>2024.06</span></p><p class="mono">09 / 13 · 2024.06 · view post ↗</p></div>
   </div>
   <div class="links"><a class="btn chrome-btn">Instagram</a><a class="btn ghost-btn">SoundCloud</a></div>
-  <p class="why">A bold, rounded German fraktur for the name (its heavy strokes catch the chrome beautifully) over a calligraphic manuscript hand for the rest, like an illuminated book.</p>
+  <p class="why">Metal-band lettering with thorn-like spikes on every stroke: the most aggressive look, closest to a tour poster.</p>
 </section>
-<section class="opt" id="o4" style="--logo:'Uncial Antiqua';--logo-size:clamp(3.2rem,10vw,7.8rem);--logo-lh:1.1;--head:'Uncial Antiqua';--head-size:clamp(2.2rem,4.4vw,3.6rem);--title:'Alegreya';--title-w:500;--title-style:italic;--title-size:1.45rem;--mono:'Alegreya SC';--mono-size:.86rem;--mono-ls:.12em;--btn-w:700;--btn-size:.82rem;--btn-ls:.16em">
-  <p class="tag"><b>04</b><span>Uncial</span><span class="spec">Uncial Antiqua · Uncial Antiqua · Alegreya Italic · Alegreya SC</span></p>
+<section class="opt" id="o4" style="--logo:'Jacquard 24';--logo-lh:.95;--logo-size:clamp(4rem,13vw,10.5rem);--head:'Jacquard 24';--head-size:clamp(2.8rem,5.4vw,4.6rem);--title:'Space Mono';--title-size:1.2rem;--mono:'Space Mono';--mono-size:.74rem;--mono-ls:.18em;--btn-w:700;--btn-size:.74rem;--btn-ls:.2em">
+  <p class="tag"><b>04</b><span>Digital Gothic</span><span class="spec">Jacquard 24 · Jacquard 24 · Space Mono · Space Mono</span></p>
   <h1 class="logo"><span>Brandon</span><span>Izaha</span></h1>
   <div class="row">
     <div class="col"><h2 class="head">Music</h2><p class="title">O-genki desu ka? Watashi no namae wa 5ume desu.</p><p class="title">Don’t play this if you ain’t a baller.</p><p class="mono">2024</p></div>
     <div class="col"><h2 class="head">Gallery</h2><p class="mono caps"><span>09</span><span>2024.06</span></p><p class="mono">09 / 13 · 2024.06 · view post ↗</p></div>
   </div>
   <div class="links"><a class="btn chrome-btn">Instagram</a><a class="btn ghost-btn">SoundCloud</a></div>
-  <p class="why">Early-medieval uncial script from Celtic manuscripts: unmistakably medieval yet the easiest of all to read, because every letter keeps its familiar shape. Alegreya’s calligraphic serif carries the details.</p>
+  <p class="why">Blackletter rebuilt from pixels, like an old terminal or a glitched game: gothic but digital, which suits the hyperpop/alt sound.</p>
 </section>
-<section class="opt" id="o5" style="--logo:'New Rocker';--logo-size:clamp(4rem,13vw,10rem);--logo-lh:1;--head:'Metamorphous';--head-size:clamp(2.4rem,4.8vw,3.9rem);--title:'Grenze';--title-w:400;--title-size:1.45rem;--mono:'Cinzel';--mono-size:.8rem;--mono-ls:.16em;--btn-w:700;--btn-size:.8rem;--btn-ls:.2em">
-  <p class="tag"><b>05</b><span>Gothic Rock</span><span class="spec">New Rocker · Metamorphous · Grenze · Cinzel</span></p>
+<section class="opt" id="o5" style="--logo:'UnifrakturCook';--logo-w:700;--logo-lh:1;--logo-size:clamp(3.8rem,12vw,9.6rem);--head:'UnifrakturCook';--head-w:700;--title:'Grenze';--title-style:italic;--mono:'Cinzel';--mono-size:.8rem;--mono-ls:.2em;--btn-w:700;--btn-size:.8rem;--btn-ls:.22em">
+  <p class="tag"><b>05</b><span>Heavy Fraktur</span><span class="spec">UnifrakturCook · UnifrakturCook · Grenze Italic · Cinzel</span></p>
   <h1 class="logo"><span>Brandon</span><span>Izaha</span></h1>
   <div class="row">
     <div class="col"><h2 class="head">Music</h2><p class="title">O-genki desu ka? Watashi no namae wa 5ume desu.</p><p class="title">Don’t play this if you ain’t a baller.</p><p class="mono">2024</p></div>
     <div class="col"><h2 class="head">Gallery</h2><p class="mono caps"><span>09</span><span>2024.06</span></p><p class="mono">09 / 13 · 2024.06 · view post ↗</p></div>
   </div>
   <div class="links"><a class="btn chrome-btn">Instagram</a><a class="btn ghost-btn">SoundCloud</a></div>
-  <p class="why">A gothic display face with rock-poster attitude for the name, a medieval-gothic hybrid for the headings, and plain readable serifs below: the edgiest option that still reads instantly.</p>
+  <p class="why">Classic, very heavy German fraktur: the most traditional and imposing. The capitals are ornate, so the name is a little harder to read.</p>
 </section>
 
 </body>

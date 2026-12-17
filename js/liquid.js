@@ -23,7 +23,13 @@
 // WebGL fails.
 // ─────────────────────────────────────────────────────────────
 (() => {
-  const SCALE = 0.5, BG_SCALE = 0.4; // render resolution vs CSS pixels (soft light: low-res is plenty)
+  // render resolution vs CSS pixels: sharp on high-density screens. The page-wide colour is a
+  // full-window shader, so its resolution adapts: it steps down if frames get slow, back up when
+  // there's headroom (never below 0.4, never above BG_MAX)
+  const DPR = Math.min(devicePixelRatio || 1, 2);
+  const SCALE = Math.min(1.5, DPR);
+  const BG_MAX = Math.min(1.5, DPR);
+  let bgScale = Math.min(BG_MAX, 1), slowT = 0, fastT = 0;
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   const VS = `#version 300 es
@@ -198,7 +204,7 @@
   });
   // gallery halo: one canvas inside the wall, moved behind whichever photo is hovered
   const wall = document.getElementById("wall");
-  const halo = wall ? { el: null, kind: KIND.halo, pad: 34, k: 0.95, level: 0, ...makeCanvas(wall, "liquid-halo") } : null;
+  const halo = wall ? { el: null, kind: KIND.halo, pad: 20, k: 0.95, level: 0, ...makeCanvas(wall, "liquid-halo") } : null;
 
   // which regions are near the screen
   const near = new Set();
@@ -253,7 +259,10 @@
     if (bgLevel < 0.003) { if (bg.shown) { bg.gl.clear(bg.gl.COLOR_BUFFER_BIT); bg.cv.style.visibility = "hidden"; bg.shown = false; } return; }
     if (!bg.shown) { bg.cv.style.visibility = "visible"; bg.shown = true; }
     const g = bg.gl, BU = bg.U;
-    const w = Math.max(1, Math.round(innerWidth * BG_SCALE)), h = Math.max(1, Math.round(innerHeight * BG_SCALE));
+    if (dt > 0.021) { slowT += dt; fastT = 0; } else if (dt < 0.0135) { fastT += dt; slowT = Math.max(0, slowT - dt * 0.5); }
+    if (slowT > 1.2) { bgScale = Math.max(0.4, bgScale * 0.85); slowT = 0; }
+    if (fastT > 4 && bgScale < BG_MAX) { bgScale = Math.min(BG_MAX, bgScale * 1.1); fastT = 0; }
+    const w = Math.max(1, Math.round(innerWidth * bgScale)), h = Math.max(1, Math.round(innerHeight * bgScale));
     if (bg.cv.width !== w || bg.cv.height !== h) { bg.cv.width = w; bg.cv.height = h; }
     g.viewport(0, 0, w, h);
     const sr = stage ? stage.getBoundingClientRect() : { left: 0, width: innerWidth, top: 0, height: innerHeight };
