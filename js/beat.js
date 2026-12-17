@@ -1,13 +1,19 @@
 // ─────────────────────────────────────────────────────────────
 // Shared music reactivity for the whole page: window.Beat.
-//   Beat.bands()  → { live, kick, mid, high }  (0–1, estimated at the live play position)
+//   Beat.bands()  → { live, kick, mid, high }  (0–1, at the live play position)
 //   Beat.palette  → 4 vivid [r, g, b] sRGB colours (0–1) from the playing track's artwork
 //   "beat:palette" window event when the palette changes
 // Used by the 3D music stage (js/vinyl3d.js) and the site-wide liquid light (js/liquid.js).
 //
-// The audio plays inside SoundCloud's cross-origin iframe, so it can't be analysed directly.
-// Instead main.js sends the track's SoundCloud loudness waveform (player:waveform, ~10 values a
-// second) and the "bands" are inferred from it:
+// The audio plays inside SoundCloud's cross-origin iframe, so it can't be analysed live. Instead:
+//
+// 1. MEASURED (preferred): tools/analyse.py ran a real frequency analysis of Brandon's own audio
+//    files offline and saved assets/beats/<slug>.json — kick (35–150 Hz hits), mid (200–2500 Hz
+//    body + snare/vocal hits), high (5–12 kHz hat hits) and loudness at 60 frames a second. They
+//    are read here at SoundCloud's live play position, so the visuals follow the actual drums.
+//
+// 2. ESTIMATED (fallback, for a track with no analysis file): main.js sends the track's SoundCloud
+//    loudness waveform (player:waveform, ~10 values a second) and the bands are inferred from it:
 //   kick – the song's beat grid (tempo + phase found by comb-filtering the loudness rises),
 //          pulsing on each beat as strongly as the rise measured there
 //   mid  – the loudness itself, mixed with local (±1.5 s) contrast so beats show inside loud passages
@@ -17,11 +23,31 @@
 (() => {
   const T = window.TRACKS || [];
   const sec = () => performance.now() / 1000;
-  let wave = null, durMs = 0, f = 0, posAt = 0, playing = false;
+  let wave = null, real = null, cur = -1, durMs = 0, f = 0, posAt = 0, playing = false;
+  // seconds to read ahead of SoundCloud's reported position (output latency); tune if visuals lag
+  const LEAD = 0.03;
 
   addEventListener("player:state", (e) => (playing = e.detail.playing));
   addEventListener("player:progress", (e) => { f = e.detail.f; posAt = sec(); if (e.detail.dur) durMs = e.detail.dur; });
-  addEventListener("player:track", (e) => { wave = null; setPalette(e.detail.index); });
+  addEventListener("player:track", (e) => { cur = e.detail.index; wave = null; real = null; f = 0; posAt = sec(); loadMeasured(cur); setPalette(cur); });
+
+  // the measured analysis for a track, if there is one
+  async function loadMeasured(i) {
+    const t = T[i];
+    if (!t || !t.slug) return;
+    try {
+      const d = await fetch(`assets/beats/${t.slug}.json`).then((r) => (r.ok ? r.json() : Promise.reject(r.status)));
+      if (i !== cur) return; // the track changed while loading
+      const dec = (b) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0));
+      real = { fps: d.fps, dur: d.dur, kick: dec(d.kick), mid: dec(d.mid), high: dec(d.high), loud: dec(d.loud) };
+      const stage = document.getElementById("stage");
+      if (stage) stage.dataset.beat = `${d.bpm} bpm, measured`;
+    } catch { /* no file: the waveform estimate takes over */ }
+  }
+  const atReal = (arr, t) => {
+    const x = t * real.fps; if (x < 0 || x >= arr.length - 1) return 0;
+    const i = Math.floor(x), fr = x - i; return (arr[i] * (1 - fr) + arr[i + 1] * fr) / 255;
+  };
   addEventListener("player:waveform", (e) => {
     const { samples, dur } = e.detail;
     if (dur) durMs = dur;
@@ -37,7 +63,7 @@
     }
     wave = { s: out, ...beatMap(samples, durMs / 1000) };
     const stage = document.getElementById("stage");
-    if (stage) stage.dataset.beat = `${wave.bpm.toFixed(2)} bpm, confidence ${wave.cw.toFixed(2)}`; // handy when tuning
+    if (stage && !real) stage.dataset.beat = `${wave.bpm.toFixed(2)} bpm, estimated, confidence ${wave.cw.toFixed(2)}`; // handy when tuning
   });
 
   function beatMap(samples, dur) {
@@ -95,7 +121,13 @@
 
   const OFF = { live: false, kick: 0, mid: 0, high: 0 };
   function bands() {
-    if (!playing || !wave || !durMs) return OFF;
+    if (!playing) return OFF;
+    if (real) {
+      const dur = durMs ? durMs / 1000 : real.dur;
+      const now = f * dur + Math.min(0.6, sec() - posAt) + LEAD; // extrapolated between progress events
+      return { live: true, kick: atReal(real.kick, now), mid: atReal(real.mid, now), high: atReal(real.high, now) };
+    }
+    if (!wave || !durMs) return OFF;
     const now = f * durMs / 1000 + Math.min(0.6, sec() - posAt); // extrapolated between progress events
     const mid = loud(now);
     const P = 60 / wave.bpm, k = Math.floor((now - wave.ph) / P), since = now - (wave.ph + k * P);

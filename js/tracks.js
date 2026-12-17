@@ -108,5 +108,27 @@ window.TRACKS = [
   "genre": "twerk",
   "duration": "2:00",
   "year": "2022"
+ },
+ {
+  "slug": "nothingism",
+  "title": "N+",
+  "id": "1286405767",
+  "url": "https://soundcloud.com/5ume/nothingism",
+  "art": "assets/art/nothingism.jpg",
+  "desc": "</3 but feels like <3",
+  "genre": "Electronic",
+  "duration": "3:31",
+  "year": "2022"
+ },
+ {
+  "slug": "one-of-those-songs-where-the-beat-is-like-boom-boom",
+  "title": "one of those songs where the beat is like boom boom but shakira is being annoying in it  :/",
+  "id": "1272643942",
+  "url": "https://soundcloud.com/5ume/one-of-those-songs-where-the-beat-is-like-boom-boom",
+  "art": "assets/art/one-of-those-songs-where-the-beat-is-like-boom-boom.jpg",
+  "desc": "annoying asf.",
+  "genre": "Dance & EDM",
+  "duration": "4:13",
+  "year": "2022"
  }
 ];
