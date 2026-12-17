@@ -71,14 +71,18 @@
       // the liquid itself pushes every edge in and out, so a glow trails off in wisps rather
       // than ending along an ellipse or a line
       float wob = (q.x - 0.5) * 1.2 + (q.y - 0.5) * 0.7;
-      float mask = 0.0, line = 0.0;
+      float mask = 0.0, line = 0.0, coreRim = 0.0;
       if (uKind.x < 0.5) {            // orb: a cloud inside the ellipse inscribed in its canvas
         vec2 e = (lp - uSize * 0.5) / (uSize * 0.5);
         float d = length(e), dw = d * (1.0 + wob);
-        mask = uKind.y * exp(-dw * dw * 2.4) * (1.0 - smoothstep(0.5, 1.0, d));
-        if (uCore > 0.0) {            // a dark core right behind the element (the logo), so it stands out
-          float db = max(sdBox(lp - c, uEl.zw * vec2(0.46, 0.4)), 0.0) / uKind.z;
-          mask *= mix(1.0 - uCore, 1.0, smoothstep(0.0, 1.2, db + wob * 0.6));
+        float dh = d * (1.0 + 0.6 * wob);
+        mask = uKind.y * (exp(-dw * dw * 3.2) + 0.16 * exp(-dh * dh * 2.2)) * (1.0 - smoothstep(0.45, 1.0, d)); // the cloud + a faint haze around it
+        if (uCore > 0.0) {            // the logo: a dark pocket right behind the letters, and the smoke
+                                      // lit brightest in a wispy rim just around them, so they're backlit
+          float db = max(sdBox(lp - c, uEl.zw * vec2(0.44, 0.36)), 0.0) / (uEl.w * 0.55) + wob * 0.35;
+          mask *= mix(1.0 - uCore, 1.0, smoothstep(0.0, 1.0, db));
+          mask *= 1.0 + 0.9 * exp(-pow((db - 1.05) * 2.4, 2.0));
+          coreRim = exp(-pow((db - 1.0) * 3.0, 2.0));
         }
       } else if (uKind.x < 1.5) {     // line along the element's top edge, ends dissolving unevenly
         float dy = abs(lp.y - uEl.y);
@@ -99,8 +103,8 @@
       // (thin bands following the flow) sliding through it
       float band = 0.5 + 0.5 * sin(f * 13.0 + r.x * 7.0 + q.y * 4.0);
       float spec = pow(band, 7.0);
-      vec3 metal = mix(vec3(0.10, 0.11, 0.13), vec3(0.62, 0.65, 0.71), smoothstep(0.25, 0.85, f));
-      vec3 col = metal + vec3(0.92, 0.95, 1.0) * spec * (0.55 + 0.45 * smoothstep(0.3, 0.8, length(q)));
+      vec3 metal = mix(vec3(0.05, 0.055, 0.07), vec3(0.66, 0.69, 0.76), smoothstep(0.3, 0.9, f));
+      vec3 col = metal + vec3(0.95, 0.97, 1.0) * spec * (0.6 + 0.5 * smoothstep(0.3, 0.8, length(q)) + 0.6 * coreRim);
       float inten = (0.9 + 0.5 * near) * (1.0 + uLive * (0.35 * uMid + 0.6 * uKick));
       vec3 cc = col * clamp(mask, 0.0, 1.2) * inten
               + mix(col, vec3(1.0), 0.45) * clamp(line, 0.0, 1.5) * (0.75 + 0.4 * f) * (1.0 + uLive * uKick);
