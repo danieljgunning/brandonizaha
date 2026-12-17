@@ -9,6 +9,8 @@ js/tracks.js this writes assets/beats/<slug>.json: four 0-1 curves at 60 frames 
     mid   body of the mix (200-2500 Hz energy) plus snare/vocal hits
     high  hi-hats / shimmer hits (5-12 kHz), scaled by how much top end there is
     loud  overall loudness
+    spec  a 16-band EQ spectrum, log-spaced 35 Hz - 14 kHz (sub-bass ... air), each band scaled
+          to its own range across the song, with an analyser-style fast attack / quick release
 
 plus the tempo. js/beat.js reads them at SoundCloud's live play position. The audio itself is
 never published (music/ is git-ignored); only these small curves are.
@@ -24,6 +26,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MUSIC, OUT = os.path.join(ROOT, "music"), os.path.join(ROOT, "assets", "beats")
 SR, HOP, NFFT = 24000, 400, 2048          # 24 kHz, hop 400 -> exactly 60 frames a second
 FPS = SR / HOP
+NB = 16                                   # spectrum bands
 
 
 def tracks():
@@ -111,6 +114,29 @@ def level(B, lo_p=8, hi_p=99.5, attack=0.02, release=0.25):
     return y
 
 
+def spectrum(S):
+    """16 log-spaced bands, each normalised across the song, dynamics expanded so quiet moments
+    sit near 0 and hits pop, plus an onset punch; frame-major uint8 (frame * NB + band)."""
+    k = np.fft.rfftfreq(NFFT, 1 / SR)
+    edges = np.geomspace(35, 14000, NB + 1)
+    out = np.zeros((len(S), NB), np.float32)
+    for b in range(NB):
+        sel = (k >= edges[b]) & (k < edges[b + 1])
+        if not sel.any():
+            sel = np.argmin(np.abs(k - np.sqrt(edges[b] * edges[b + 1])))
+        B = S[:, sel].reshape(len(S), -1)
+        db = 10 * np.log10(np.mean(B ** 2, axis=1) + 1e-12)
+        lo, hi = np.percentile(db, 20), np.percentile(db, 99.5)
+        x = np.clip((db - lo) / max(1e-6, hi - lo), 0, 1) ** 1.5
+        x = np.clip(x + 0.35 * hits(flux(B), tau=0.06 + 0.06 * (1 - b / NB), gap_s=0.05), 0, 1)
+        rel = np.exp(-1 / ((0.16 - 0.08 * b / (NB - 1)) * FPS))   # lows linger a little, highs snap
+        v = 0.0
+        for i, s_ in enumerate(x):
+            v = s_ if s_ > v else rel * v + (1 - rel) * s_
+            out[i, b] = v
+    return out.reshape(-1)
+
+
 def tempo(o):
     o = o - o.mean()
     ac = np.correlate(o, o, mode="full")[len(o) - 1:]
@@ -142,6 +168,8 @@ def analyse(path):
         "mid": b64(np.clip(0.7 * mid_lv + 0.45 * snare * mid_lv, 0, 1)),
         "high": b64(hats * (0.35 + 0.65 * high_lv)),
         "loud": b64(loud),
+        "nb": NB,
+        "spec": b64(spectrum(S)),
     }
 
 

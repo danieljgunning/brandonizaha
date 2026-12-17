@@ -108,9 +108,11 @@
     uniform vec2 uWin;      // window size, CSS px
     uniform vec2 uDeck;     // the turntable's position on screen, CSS px
     uniform float uTime, uClock, uKick, uMid, uHigh, uLevel, uRip, uRipAmp;
+    uniform float uSpec[8]; // the EQ, bass → air
     uniform vec3 uC0, uC1, uC2, uC3;
     out vec4 o;
     ${NOISE}
+    float eqAt(float x) { x = clamp(x, 0.0, 7.0); int i = int(floor(x)); return mix(uSpec[i], uSpec[min(i + 1, 7)], fract(x)); }
     void main() {
       vec2 px = vec2(gl_FragCoord.x, uView.y - gl_FragCoord.y) / uView * uWin; // CSS px, y down
       vec2 uv = (px - uDeck) / uWin.y;                           // window heights from the deck
@@ -124,9 +126,13 @@
       vec3 col = mix(uC0, uC1, clamp(f * f * 2.4, 0.0, 1.0));
       col = mix(col, uC2, clamp(length(q) * 0.95 - 0.25, 0.0, 1.0));
       col = mix(col, uC3, clamp(r.x * r.x * 1.7 - 0.1, 0.0, 1.0));
-      // everywhere, but strongest around the deck (and swelling with the music there)
+      // the EQ spreads out from the deck: bass glows around it, the mids further out, the highs at
+      // the edges of the page; the distance is warped by the liquid so the zones melt into each other
+      float dw = d * (0.7 + 0.75 * q.x) + (r.y - 0.5) * 0.25;
+      float eq = eqAt(dw * 8.0);
+      col = mix(col, mix(uC0, uC3, clamp(dw * 1.1, 0.0, 1.0)), 0.25);
       float core = exp(-d * d / (0.35 + 0.25 * uMid + 0.2 * uKick));
-      float inten = uLevel * (0.25 + 0.45 * uMid + 0.5 * uKick) * (0.55 + 0.75 * core);
+      float inten = uLevel * (0.12 + 0.95 * eq * eq + 0.3 * uKick * core) * (0.6 + 0.6 * core);
       vec3 c = col * (0.2 + 1.5 * f * f) * inten + col * rip * 0.6 * uLevel;
       // highs: soft round sparkles drifting with the liquid, twinkling smoothly every frame
       vec2 sp = (px / uWin.y + q * 0.04) * 90.0, cell = floor(sp), fr = fract(sp) - 0.5;
@@ -165,7 +171,7 @@
     cv.className = "liquid-bg"; cv.setAttribute("aria-hidden", "true");
     const bgl = cv.getContext("webgl2", ctxOpts);
     if (bgl) {
-      const BU = setup(bgl, FS_COLOUR, ["uView", "uWin", "uDeck", "uTime", "uClock", "uKick", "uMid", "uHigh", "uLevel", "uRip", "uRipAmp", "uC0", "uC1", "uC2", "uC3"]);
+      const BU = setup(bgl, FS_COLOUR, ["uView", "uWin", "uDeck", "uTime", "uClock", "uKick", "uMid", "uHigh", "uLevel", "uRip", "uRipAmp", "uSpec", "uC0", "uC1", "uC2", "uC3"]);
       document.querySelector(".spot")?.before(cv);
       bg = { cv, gl: bgl, U: BU, shown: false };
     }
@@ -237,6 +243,7 @@
   // the page-wide colour layer
   const stage = document.getElementById("stage");
   let bgLevel = 0, ripT0 = -10, ripA = 0, lastKick = 0;
+  const eq8 = new Float32Array(8);
   function drawBackdrop(now, dt, B, kickS, midS, flow) {
     const on = !!(B.live && window.Player && Player.playing);
     bgLevel += ((on ? 1 : 0) - bgLevel) * Math.min(1, dt * (on ? 1.2 : 0.8));
@@ -255,6 +262,10 @@
     g.uniform1f(BU.uTime, flow); g.uniform1f(BU.uClock, t);
     g.uniform1f(BU.uKick, kickS); g.uniform1f(BU.uMid, midS); g.uniform1f(BU.uHigh, B.high || 0); g.uniform1f(BU.uLevel, bgLevel);
     g.uniform1f(BU.uRip, (t - ripT0) * 0.9); g.uniform1f(BU.uRipAmp, ripA * Math.exp(-(t - ripT0) * 2.2));
+    // 16 measured bands → 8 (the louder of each pair)
+    const S = window.Beat && Beat.spectrum ? Beat.spectrum() : null;
+    for (let k = 0; k < 8; k++) { const v = S ? Math.max(S[2 * k], S[2 * k + 1]) : 0; eq8[k] += (v - eq8[k]) * Math.min(1, dt * (v > eq8[k] ? 35 : 10)); }
+    g.uniform1fv(BU.uSpec, eq8);
     g.uniform3fv(BU.uC0, pal[0]); g.uniform3fv(BU.uC1, pal[1]); g.uniform3fv(BU.uC2, pal[2]); g.uniform3fv(BU.uC3, pal[3]);
     g.clear(g.COLOR_BUFFER_BIT);
     g.drawArrays(g.TRIANGLES, 0, 3);

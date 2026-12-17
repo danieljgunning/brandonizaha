@@ -276,6 +276,7 @@ const edgeMat = new THREE.MeshPhysicalMaterial({ color: 0x0b0b0d, roughness: 0.2
 const discGeo = new THREE.CylinderGeometry(R, R, THICK, 128, 1);
 const faceGeo = new THREE.CircleGeometry(R, 128);
 const holeGeo = new THREE.CircleGeometry(0.03, 24);
+const rimGeo = new THREE.TorusGeometry(R * 1.035, 0.022, 8, 160);
 const loader = new THREE.TextureLoader();
 
 const records = TRACKS.map((t, i) => {
@@ -286,17 +287,21 @@ const records = TRACKS.map((t, i) => {
   const faceMat = new THREE.MeshPhysicalMaterial({
     map: art, color: 0xdcdcdc, bumpMap: grooveTex, bumpScale: 0.08, roughness: 0.45, metalness: 0,
     specularIntensity: 0.4, sheen: 0.35, sheenRoughness: 0.4, sheenColor: new THREE.Color(0x9a9ca4), envMapIntensity: 0.1,
+    emissive: 0xffffff, emissiveMap: art, emissiveIntensity: 0, // lights up with its EQ band
   });
   const disc = mesh(discGeo, [edgeMat, faceMat, faceMat], false); spin.add(disc); // no shadow: it would show as a dark blot over the liquid light
   const top = mesh(faceGeo, grooveLines, false); top.rotation.x = -Math.PI / 2; top.position.y = THICK / 2 + 0.0008; spin.add(top);
   const bot = mesh(faceGeo, grooveLines, false); bot.rotation.x = Math.PI / 2; bot.position.y = -THICK / 2 - 0.0008; spin.add(bot);
   const hole = new THREE.Mesh(holeGeo, M.dark); hole.rotation.x = -Math.PI / 2; hole.position.y = THICK / 2 + 0.0015; spin.add(hole);
+  // silver light rim: the record's EQ meter (feeds the bloom)
+  const rim = new THREE.Mesh(rimGeo, new THREE.MeshBasicMaterial({ color: 0x000000, toneMapped: false, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+  rim.rotation.x = Math.PI / 2; rim.visible = false; spin.add(rim);
   outer.traverse((o) => (o.userData.index = i));
   const size = 0.44 + rnd(i, 4) * 0.13;
   outer.scale.setScalar(size);
   scene.add(outer);
   return {
-    i, outer, spin, art, state: "float", anim: null, size,
+    i, outer, spin, art, faceMat, rim, eq: 0, state: "float", anim: null, size,
     slot: new THREE.Vector3(), slotQuat: new THREE.Quaternion(), off: new THREE.Vector3(),
     lean: new THREE.Euler((rnd(i, 6) - 0.5) * 0.5, (rnd(i, 7) - 0.5) * 0.7, (rnd(i, 8) - 0.5) * 0.6), // each hangs at its own angle
     drift: 0.18 + rnd(i, 5) * 0.5, // how far it follows the cursor (its own depth layer)
@@ -459,6 +464,26 @@ function frame() {
   curOn += ((onStage ? 1 : 0) - curOn) * Math.min(1, dt * 3);
   pS.x += (pointer.x - pS.x) * Math.min(1, dt * 3); pS.y += (pointer.y - pS.y) * Math.min(1, dt * 3);
 
+  // the EQ (js/beat.js): the floating records are a spectrum analyser, ordered left → right from
+  // sub-bass to air, each lighting up / swelling / coming forward with its own band
+  const spec = window.Beat && Beat.spectrum ? Beat.spectrum() : null;
+  const floating = records.filter((r) => r.state === "float" && !r.anim).sort((a, b) => a.slot.x - b.slot.x);
+  floating.forEach((r, j) => {
+    let v = 0;
+    if (spec && playing) {
+      const x = (j / Math.max(1, floating.length - 1)) * (spec.length - 1), k = Math.floor(x), fr = x - k;
+      v = spec[k] * (1 - fr) + (spec[Math.min(spec.length - 1, k + 1)] || 0) * fr;
+    }
+    r.eq += (v - r.eq) * Math.min(1, dt * (v > r.eq ? 40 : 12));
+  });
+  for (const r of records) {
+    if (r.state !== "float" || r.anim) r.eq += (0 - r.eq) * Math.min(1, dt * 8);
+    const e = r.eq;
+    r.faceMat.emissiveIntensity = 0.75 * e * e;
+    r.rim.visible = e > 0.01;
+    if (r.rim.visible) r.rim.material.color.setRGB(0.88, 0.92, 1).multiplyScalar(0.25 + 3.2 * e * e);
+  }
+
   for (const r of records) {
     if (r.anim) {
       const a = r.anim, k = Math.min(1, (t - a.t0) / a.dur), e = ease(k);
@@ -484,13 +509,13 @@ function frame() {
       tmpV.x += (dx / d) * pull * 0.4; tmpV.y += (dy / d) * pull * 0.4; tmpV.z += pull * 0.7;
       r.off.lerp(tmpV, Math.min(1, dt * 3.5));
       r.outer.position.copy(r.slot).add(r.off);
-      r.outer.position.y += bob(r, t) + r.hoverS * 0.1; r.outer.position.z += r.hoverS * 0.35;
+      r.outer.position.y += bob(r, t) + r.hoverS * 0.1; r.outer.position.z += r.hoverS * 0.35 + r.eq * 0.55;
       // face just below the camera, turning toward the cursor while it's on stage
       faceTarget(look).lerp(curFront, curOn * 0.55);
       dummy.position.copy(r.outer.position); dummy.lookAt(look);
       wobble.set(r.lean.x * (1 - r.hoverS) + Math.sin(t * 0.7 + r.phase) * 0.07, r.lean.y * (1 - r.hoverS) + Math.cos(t * 0.6 + r.phase) * 0.1, r.lean.z * (1 - r.hoverS));
       r.outer.quaternion.slerp(dummy.quaternion.multiply(tmpQ.setFromEuler(wobble)), Math.min(1, dt * 4));
-      r.outer.scale.setScalar(r.size * (1 + r.hoverS * 0.18));
+      r.outer.scale.setScalar(r.size * (1 + r.hoverS * 0.18 + r.eq * 0.16));
       if (!reduceMotion) r.spin.rotation.y += dt * (0.25 + r.hoverS * 2.5);
     }
   }
@@ -535,8 +560,13 @@ function frame() {
   pool.material.opacity = 0.06 + (energy * 0.1 + hit * 0.25) * auraU.uOn.value;
   bloom.strength = 0.5 + hit * 0.12;
 
-  ledMat.color.setRGB(0.9, 0.94, 1).multiplyScalar((playing ? 2.2 : 1.0) + pulse * (playing ? 1.2 : 0.4) + energy * 1.2 + hit * 2.5);
-  startRing.material.color.setRGB(0.9, 0.94, 1).multiplyScalar(playing ? 2.4 : 1.0);
+  // deck lights on the EQ too: the LED ring rides the sub-bass, the start ring the highs
+  const sub = live && spec ? Math.max(spec[0], spec[1], spec[2]) : 0;
+  const air = live && spec ? Math.max(spec[12], spec[13], spec[14], spec[15]) : 0;
+  ledMat.color.setRGB(0.9, 0.94, 1).multiplyScalar(live
+    ? 1.0 + 1.0 * energy + 4.2 * sub * sub + 1.5 * hit
+    : (playing ? 2.2 : 1.0) + pulse * (playing ? 1.2 : 0.4));
+  startRing.material.color.setRGB(0.9, 0.94, 1).multiplyScalar(live ? 1.2 + 3.0 * air * air : playing ? 2.4 : 1.0);
 
   // gentle camera parallax
   camera.position.set(camBase.x + pS.x * 0.3, camBase.y + pS.y * 0.15, camBase.z);

@@ -1,6 +1,7 @@
 // ─────────────────────────────────────────────────────────────
 // Shared music reactivity for the whole page: window.Beat.
 //   Beat.bands()  → { live, kick, mid, high }  (0–1, at the live play position)
+//   Beat.spectrum() → Float32Array(16): the EQ, sub-bass … air, 0–1 (zeros when nothing plays)
 //   Beat.palette  → 4 vivid [r, g, b] sRGB colours (0–1) from the playing track's artwork
 //   "beat:palette" window event when the palette changes
 // Used by the 3D music stage (js/vinyl3d.js) and the site-wide liquid light (js/liquid.js).
@@ -26,10 +27,18 @@
   let wave = null, real = null, cur = -1, durMs = 0, f = 0, posAt = 0, playing = false;
   // seconds to read ahead of SoundCloud's reported position (output latency); tune if visuals lag
   const LEAD = 0.03;
+  // a smooth play clock: it runs in real time and is gently pulled toward each position SoundCloud
+  // reports (those arrive every ~0.1–0.25 s with jitter; snapping to each one makes visuals stutter)
+  let clk = 0, clkAt = 0;
+  const clock = () => clk + (playing ? Math.min(1, sec() - clkAt) : 0);
 
-  addEventListener("player:state", (e) => (playing = e.detail.playing));
-  addEventListener("player:progress", (e) => { f = e.detail.f; posAt = sec(); if (e.detail.dur) durMs = e.detail.dur; });
-  addEventListener("player:track", (e) => { cur = e.detail.index; wave = null; real = null; f = 0; posAt = sec(); loadMeasured(cur); setPalette(cur); });
+  addEventListener("player:state", (e) => { clk = clock(); clkAt = sec(); playing = e.detail.playing; });
+  addEventListener("player:progress", (e) => {
+    f = e.detail.f; posAt = sec(); if (e.detail.dur) durMs = e.detail.dur;
+    const rep = f * (durMs / 1000), est = clock(), err = rep - est;
+    clk = !playing || Math.abs(err) > 0.3 ? rep : est + err * 0.2; clkAt = sec();
+  });
+  addEventListener("player:track", (e) => { cur = e.detail.index; wave = null; real = null; f = 0; posAt = clkAt = sec(); clk = 0; loadMeasured(cur); setPalette(cur); });
 
   // the measured analysis for a track, if there is one
   async function loadMeasured(i) {
@@ -39,7 +48,7 @@
       const d = await fetch(`assets/beats/${t.slug}.json`).then((r) => (r.ok ? r.json() : Promise.reject(r.status)));
       if (i !== cur) return; // the track changed while loading
       const dec = (b) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0));
-      real = { fps: d.fps, dur: d.dur, kick: dec(d.kick), mid: dec(d.mid), high: dec(d.high), loud: dec(d.loud) };
+      real = { fps: d.fps, dur: d.dur, kick: dec(d.kick), mid: dec(d.mid), high: dec(d.high), loud: dec(d.loud), nb: d.nb || 0, spec: d.spec ? dec(d.spec) : null };
       const stage = document.getElementById("stage");
       if (stage) stage.dataset.beat = `${d.bpm} bpm, measured`;
     } catch { /* no file: the waveform estimate takes over */ }
@@ -123,8 +132,7 @@
   function bands() {
     if (!playing) return OFF;
     if (real) {
-      const dur = durMs ? durMs / 1000 : real.dur;
-      const now = f * dur + Math.min(0.6, sec() - posAt) + LEAD; // extrapolated between progress events
+      const now = clock() + LEAD;
       return { live: true, kick: atReal(real.kick, now), mid: atReal(real.mid, now), high: atReal(real.high, now) };
     }
     if (!wave || !durMs) return OFF;
@@ -137,6 +145,27 @@
     const sub = Math.floor((now - wave.ph) / Ps), sinceS = now - (wave.ph + sub * Ps);
     const high = Math.min(1, atS(wave.busy, now) * (wave.cw * 0.8 * Math.exp(-sinceS / 0.05) + 0.3) * (0.6 + 0.4 * mid));
     return { live: true, kick, mid, high };
+  }
+
+  // the EQ at the live play position: measured if there's an analysis file, else spread from the bands
+  const NB = 16, spec = new Float32Array(NB);
+  function spectrum() {
+    if (!playing) return spec.fill(0);
+    if (real && real.spec) {
+      const x = (clock() + LEAD) * real.fps, i = Math.floor(x), fr = x - i, nb = real.nb, S = real.spec;
+      if (x < 0 || (i + 1) * nb >= S.length) return spec.fill(0);
+      for (let b = 0; b < NB; b++) {
+        const k = Math.min(nb - 1, Math.round((b * (nb - 1)) / (NB - 1)));
+        spec[b] = (S[i * nb + k] * (1 - fr) + S[(i + 1) * nb + k] * fr) / 255;
+      }
+      return spec;
+    }
+    const B = bands();
+    for (let b = 0; b < NB; b++) {
+      const u = b / (NB - 1);
+      spec[b] = B.kick * Math.max(0, 1 - u * 3.5) + B.mid * Math.max(0, 1 - Math.abs(u - 0.45) * 2.5) + B.high * Math.max(0, (u - 0.6) * 2.5);
+    }
+    return spec;
   }
 
   // ── palette: 4 vivid, distinct colours from the artwork ──
@@ -176,5 +205,5 @@
     img.src = T[i].art;
   }
 
-  window.Beat = { bands, loud, get palette() { return palette; } };
+  window.Beat = { bands, spectrum, loud, get palette() { return palette; } };
 })();
