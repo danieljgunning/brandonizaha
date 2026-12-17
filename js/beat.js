@@ -1,172 +1,145 @@
 // ─────────────────────────────────────────────────────────────
 // Shared music reactivity for the whole page: window.Beat.
-//   Beat.bands()  → { live, kick, mid, high }  (0–1, at the live play position)
+//   Beat.bands()    → { live, kick, mid, high }  (0–1, right now)
 //   Beat.spectrum() → Float32Array(16): the EQ, sub-bass … air, 0–1 (zeros when nothing plays)
-//   Beat.palette  → 4 vivid [r, g, b] sRGB colours (0–1) from the playing track's artwork
+//   Beat.palette    → 4 vivid [r, g, b] sRGB colours (0–1) from the playing track's artwork
 //   "beat:palette" window event when the palette changes
 // Used by the 3D music stage (js/vinyl3d.js) and the site-wide liquid light (js/liquid.js).
 //
-// The audio plays inside SoundCloud's cross-origin iframe, so it can't be analysed live. Instead:
-//
-// 1. MEASURED (preferred): tools/analyse.py ran a real frequency analysis of Brandon's own audio
-//    files offline and saved assets/beats/<slug>.json — kick (35–150 Hz hits), mid (200–2500 Hz
-//    body + snare/vocal hits), high (5–12 kHz hat hits) and loudness at 60 frames a second. They
-//    are read here at SoundCloud's live play position, so the visuals follow the actual drums.
-//
-// 2. ESTIMATED (fallback, for a track with no analysis file): main.js sends the track's SoundCloud
-//    loudness waveform (player:waveform, ~10 values a second) and the bands are inferred from it:
-//   kick – the song's beat grid (tempo + phase found by comb-filtering the loudness rises),
-//          pulsing on each beat as strongly as the rise measured there
-//   mid  – the loudness itself, mixed with local (±1.5 s) contrast so beats show inside loud passages
-//   high – fast pulses on the beat subdivisions, scaled by how busy the passage is
-// `cw` (0–1) is how clearly the song has a beat; low-confidence songs fall back to raw rises.
+// LIVE: the site plays Brandon's own audio files (js/main.js), so the sound is analysed as it
+// plays: the <audio> element is routed through a Web Audio AnalyserNode and read every frame.
+//   spectrum – 16 log-spaced bands, 35 Hz – 14 kHz. Each band has its own automatic gain (it
+//              learns that band's floor and peaks), so every part of the EQ uses its full range,
+//              then the overall loudness scales it so drops hit harder than quiet passages.
+//              Fast attack, smooth release (longer for the lows) – an analyser that moves, not flickers.
+//   kick     – onsets in the low end (40–130 Hz): the energy jumping above its recent average,
+//              rendered as an instant hit that decays; re-arms only after the hit has passed
+//   mid      – the body of the mix (≈200 Hz – 2.5 kHz bands)
+//   high     – the top bands (hi-hats, shimmer)
 // ─────────────────────────────────────────────────────────────
 (() => {
   const T = window.TRACKS || [];
-  const sec = () => performance.now() / 1000;
-  let wave = null, real = null, cur = -1, durMs = 0, f = 0, posAt = 0, playing = false;
-  // seconds to read ahead of SoundCloud's reported position (output latency); tune if visuals lag
-  const LEAD = 0.03;
-  // a smooth play clock: it runs in real time and is gently pulled toward each position SoundCloud
-  // reports (those arrive every ~0.1–0.25 s with jitter; snapping to each one makes visuals stutter)
-  let clk = 0, clkAt = 0;
-  const clock = () => clk + (playing ? Math.min(1, sec() - clkAt) : 0);
+  const NB = 16, spec = new Float32Array(NB);
+  let ctx = null, an = null, freq = null, bins = [], lowBins = [0, 1];
+  let playing = false, lastT = 0, warm = 0;
+  const floor = new Float32Array(NB).fill(NaN), peak = new Float32Array(NB), raw = new Float32Array(NB), sm = new Float32Array(NB);
+  let loudFloor = NaN, loudPeak = 0, loudN = 0;
+  let kFast = NaN, kSlow = 0, kArmed = true, kLast = 0, kEnv = 0, kAvg = 1;
+  let mid = 0, high = 0;
 
-  addEventListener("player:state", (e) => { clk = clock(); clkAt = sec(); playing = e.detail.playing; });
-  addEventListener("player:progress", (e) => {
-    f = e.detail.f; posAt = sec(); if (e.detail.dur) durMs = e.detail.dur;
-    const rep = f * (durMs / 1000), est = clock(), err = rep - est;
-    clk = !playing || Math.abs(err) > 0.3 ? rep : est + err * 0.2; clkAt = sec();
-  });
-  addEventListener("player:track", (e) => { cur = e.detail.index; wave = null; real = null; f = 0; posAt = clkAt = sec(); clk = 0; loadMeasured(cur); setPalette(cur); });
+  addEventListener("player:state", (e) => (playing = e.detail.playing));
+  addEventListener("player:track", (e) => setPalette(e.detail.index));
+  addEventListener("player:gesture", start);
 
-  // the measured analysis for a track, if there is one
-  async function loadMeasured(i) {
-    const t = T[i];
-    if (!t || !t.slug) return;
+  // inside the click that starts playback (browsers only allow audio to start from a gesture)
+  function start() {
+    if (ctx) { if (ctx.state !== "running") ctx.resume(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    const el = window.Player && Player.audio;
+    if (!AC || !el) return;
     try {
-      const d = await fetch(`assets/beats/${t.slug}.json`).then((r) => (r.ok ? r.json() : Promise.reject(r.status)));
-      if (i !== cur) return; // the track changed while loading
-      const dec = (b) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0));
-      real = { fps: d.fps, dur: d.dur, kick: dec(d.kick), mid: dec(d.mid), high: dec(d.high), loud: dec(d.loud), nb: d.nb || 0, spec: d.spec ? dec(d.spec) : null };
-      const stage = document.getElementById("stage");
-      if (stage) stage.dataset.beat = `${d.bpm} bpm, measured`;
-    } catch { /* no file: the waveform estimate takes over */ }
-  }
-  const atReal = (arr, t) => {
-    const x = t * real.fps; if (x < 0 || x >= arr.length - 1) return 0;
-    const i = Math.floor(x), fr = x - i; return (arr[i] * (1 - fr) + arr[i + 1] * fr) / 255;
-  };
-  addEventListener("player:waveform", (e) => {
-    const { samples, dur } = e.detail;
-    if (dur) durMs = dur;
-    const n = samples.length, sorted = Float32Array.from(samples).sort();
-    const lo = sorted[Math.floor(n * 0.05)], hi = sorted[Math.floor(n * 0.995)] || 1;
-    const w = Math.max(3, Math.round((1500 / (durMs || 180000)) * n)), out = new Float32Array(n);
-    for (let i = 0; i < n; i++) {
-      let mn = 1, mx = 0;
-      for (let j = Math.max(0, i - w); j <= Math.min(n - 1, i + w); j++) { const v = samples[j]; if (v < mn) mn = v; if (v > mx) mx = v; }
-      const g = Math.min(1, Math.max(0, (samples[i] - lo) / Math.max(0.05, hi - lo)));
-      const l = (samples[i] - mn) / Math.max(0.04, mx - mn);
-      out[i] = g * (0.3 + 0.7 * l);
-    }
-    wave = { s: out, ...beatMap(samples, durMs / 1000) };
-    const stage = document.getElementById("stage");
-    if (stage && !real) stage.dataset.beat = `${wave.bpm.toFixed(2)} bpm, estimated, confidence ${wave.cw.toFixed(2)}`; // handy when tuning
-  });
-
-  function beatMap(samples, dur) {
-    const n = samples.length, sr = n / dur;
-    const rise = new Float32Array(n);
-    for (let i = 1; i < n; i++) rise[i] = Math.max(0, samples[i] - samples[i - 1]);
-    const at = (t) => { const x = t * sr; if (x < 0 || x >= n - 1) return 0; const i = Math.floor(x), fr = x - i; return rise[i] * (1 - fr) + rise[i + 1] * fr; };
-    // tempo + phase: the grid whose beats catch the most rises (and whose off-beats catch the fewest)
-    let best = { score: -1, bpm: 120, ph: 0 };
-    const perBpm = [];
-    for (let bpm = 70; bpm <= 180; bpm += 0.25) {
-      const P = 60 / bpm;
-      let bb = -1, bph = 0;
-      for (let ph = 0; ph < P; ph += 0.02) {
-        let on = 0, off = 0, k = 0;
-        for (let t = ph; t < dur; t += P) { on += at(t); off += at(t + P / 2); k++; }
-        const score = ((on - 0.5 * off) / k) * (1 - 0.15 * Math.abs(Math.log2(bpm / 120)));
-        if (score > bb) { bb = score; bph = ph; }
+      ctx = new AC({ latencyHint: "interactive" });
+      const src = ctx.createMediaElementSource(el);
+      an = ctx.createAnalyser();
+      an.fftSize = 2048;             // ~43 ms window: tight timing, ~23 Hz resolution
+      an.smoothingTimeConstant = 0;  // smoothing is done per band below
+      an.minDecibels = -110; an.maxDecibels = -10;
+      // the analyser hears the sound a moment before the speakers do: its ~43 ms window and the
+      // frame it takes to draw would otherwise put every reaction just behind the beat
+      const delay = ctx.createDelay(0.2);
+      delay.delayTime.value = Math.max(0, Math.min(0.06, 0.07 - (ctx.outputLatency || 0.015) - (ctx.baseLatency || 0.005)));
+      src.connect(an); src.connect(delay); delay.connect(ctx.destination);
+      freq = new Float32Array(an.frequencyBinCount);
+      const hz = ctx.sampleRate / an.fftSize, top = freq.length - 1;
+      const bin = (f) => Math.min(top, Math.max(1, Math.round(f / hz)));
+      for (let b = 0; b < NB; b++) {
+        const lo = 35 * Math.pow(14000 / 35, b / NB), hi = 35 * Math.pow(14000 / 35, (b + 1) / NB);
+        const a = bin(lo), z = Math.max(a, bin(hi) - 1);
+        bins.push([a, z]);
       }
-      perBpm.push(bb);
-      if (bb > best.score) best = { score: bb, bpm, ph: bph };
-    }
-    const med = Float32Array.from(perBpm).sort()[perBpm.length >> 1];
-    const cw = Math.min(1, Math.max(0, (best.score / Math.max(1e-6, med) - 1.6) / 1.2));
-    // rises normalised so a typical strong hit ≈ 1
-    const ref = Float32Array.from(rise).sort()[Math.floor(n * 0.92)] || 1e-3;
-    const on = Float32Array.from(rise, (v) => Math.min(1.5, v / ref));
-    // kick strength for every beat of the grid: the strongest rise within ±0.12 s of it
-    const P = 60 / best.bpm, beats = new Float32Array(Math.ceil(dur / P) + 2);
-    for (let k = 0; k < beats.length; k++) {
-      const t = best.ph + k * P;
-      let m = 0;
-      for (let i = Math.max(0, Math.floor((t - 0.12) * sr)); i <= Math.min(n - 1, Math.ceil((t + 0.12) * sr)); i++) m = Math.max(m, on[i]);
-      beats[k] = Math.min(1, m);
-    }
-    // how busy each moment is: average sample-to-sample change over ±1 s
-    const w = Math.max(2, Math.round(sr)), busyRaw = new Float32Array(n);
-    for (let i = 1; i < n; i++) {
-      let sum = 0, c = 0;
-      for (let j = Math.max(1, i - w); j <= Math.min(n - 1, i + w); j++) { sum += Math.abs(samples[j] - samples[j - 1]); c++; }
-      busyRaw[i] = sum / c;
-    }
-    const bref = Float32Array.from(busyRaw).sort()[Math.floor(n * 0.9)] || 1e-3;
-    const busy = Float32Array.from(busyRaw, (v) => Math.min(1, v / bref));
-    return { bpm: best.bpm, ph: best.ph, cw, on, beats, busy, sr };
+      lowBins = [bin(40), Math.max(bin(40), bin(130))];
+      if (ctx.state !== "running") ctx.resume();
+    } catch (e) { console.warn("live analysis off:", e); ctx = an = null; }
   }
-  const atS = (arr, t) => { const x = t * wave.sr; if (x < 0 || x >= arr.length - 1) return 0; const i = Math.floor(x), fr = x - i; return arr[i] * (1 - fr) + arr[i + 1] * fr; };
-  // loudness 0–1 at time t (seconds)
-  const loud = (t) => {
-    if (!wave || !durMs || t < 0) return 0;
-    const n = wave.s.length, x = Math.min(n - 1.001, (t * 1000 / durMs) * n);
-    const i = Math.floor(x), fr = x - i;
-    return wave.s[i] * (1 - fr) + wave.s[i + 1] * fr;
+
+  const dbOf = (a, z) => {
+    let p = 0;
+    for (let k = a; k <= z; k++) p += Math.pow(10, freq[k] / 10);
+    return 10 * Math.log10(p / (z - a + 1) + 1e-12);
   };
+  const ease = (v, target, dt, up, down) => v + (target - v) * (1 - Math.exp(-dt / (target > v ? up : down)));
+
+  // one analysis per animation frame, however many visuals ask for it
+  function update() {
+    const now = performance.now();
+    if (now - lastT < 4) return;
+    const dt = Math.min(0.05, (now - lastT) / 1000 || 0.016); lastT = now;
+    const live = playing && an && ctx.state === "running";
+    if (!live) {
+      for (let b = 0; b < NB; b++) spec[b] = sm[b] = ease(spec[b], 0, dt, 0.02, 0.25);
+      kEnv *= Math.exp(-dt / 0.13); mid = ease(mid, 0, dt, 0.02, 0.3); high = ease(high, 0, dt, 0.02, 0.2);
+      warm = 0;
+      return;
+    }
+    an.getFloatFrequencyData(freq);
+    warm = Math.min(1, warm + dt / 0.5); // eases in over the first moments of a track
+
+    // overall loudness, normalised by its own slow gain (so quiet passages stay calm)
+    let sum = 0;
+    for (let b = 0; b < NB; b++) { raw[b] = dbOf(bins[b][0], bins[b][1]); sum += raw[b]; }
+    const L = sum / NB;
+    if (L > -95) {
+      if (Number.isNaN(loudFloor)) { loudFloor = L - 15; loudPeak = L; }
+      loudPeak = L > loudPeak ? L : ease(loudPeak, L, dt, 1, 4);
+      loudFloor = ease(loudFloor, L, dt, 6, 0.3);
+    }
+    loudN = Number.isNaN(loudFloor) ? 0 : Math.min(1, Math.max(0, (L - loudFloor) / Math.max(18, loudPeak - loudFloor)));
+
+    // the EQ: each band's own automatic gain (floor follows its dips, peak its hits) → gated and
+    // shaped → fast attack, smooth release; tuned offline on all 12 songs
+    for (let b = 0; b < NB; b++) {
+      const d = raw[b];
+      let x = 0;
+      if (d > -100) {
+        if (Number.isNaN(floor[b])) { floor[b] = d - 12; peak[b] = d; }
+        peak[b] = d > peak[b] ? d : ease(peak[b], d, dt, 1, 4);
+        floor[b] = ease(floor[b], d, dt, 6, 0.3);
+        x = Math.min(1, Math.max(0, (d - floor[b]) / Math.max(12, peak[b] - floor[b])));
+      }
+      x = Math.pow(Math.max(0, (x - 0.12) / 0.88), 1.4) * (0.4 + 0.6 * loudN) * warm;
+      sm[b] = ease(sm[b], x, dt, 0.015, 0.22 - 0.09 * (b / (NB - 1)));
+    }
+    // neighbouring bands move together, like a real analyser, instead of jittering apart
+    for (let b = 0; b < NB; b++) spec[b] = 0.25 * sm[Math.max(0, b - 1)] + 0.5 * sm[b] + 0.25 * sm[Math.min(NB - 1, b + 1)];
+
+    // kick: low-end (40–130 Hz) energy jumping above its recent average
+    const e = dbOf(lowBins[0], lowBins[1]);
+    if (Number.isNaN(kFast)) kFast = kSlow = e;
+    kFast = ease(kFast, e, dt, 0.006, 0.03);
+    kSlow = ease(kSlow, e, dt, 0.15, 0.15);
+    const nov = kFast - kSlow;
+    kAvg = ease(kAvg, Math.max(0, nov), dt, 1.5, 1.5);
+    const thr = Math.max(1.5, kAvg * 1.2 + 1);
+    const t = now / 1000;
+    if (kArmed && nov > thr && t - kLast > 0.1) {
+      kEnv = Math.max(kEnv, Math.min(1, 0.62 + (nov - thr) / 10) * (0.55 + 0.45 * loudN) * warm);
+      kLast = t; kArmed = false;
+    }
+    if (nov < thr * 0.5) kArmed = true;
+    kEnv *= Math.exp(-dt / 0.13);
+
+    let m = 0; for (let b = 5; b <= 10; b++) m += spec[b];
+    mid = ease(mid, Math.min(1, (m / 6) * 1.2), dt, 0.03, 0.18);
+    high = Math.pow(Math.max(spec[12], spec[13], spec[14], spec[15]), 1.3);
+  }
 
   const OFF = { live: false, kick: 0, mid: 0, high: 0 };
   function bands() {
-    if (!playing) return OFF;
-    if (real) {
-      const now = clock() + LEAD;
-      return { live: true, kick: atReal(real.kick, now), mid: atReal(real.mid, now), high: atReal(real.high, now) };
-    }
-    if (!wave || !durMs) return OFF;
-    const now = f * durMs / 1000 + Math.min(0.6, sec() - posAt); // extrapolated between progress events
-    const mid = loud(now);
-    const P = 60 / wave.bpm, k = Math.floor((now - wave.ph) / P), since = now - (wave.ph + k * P);
-    const grid = k >= 0 ? (wave.beats[k] || 0) * Math.exp(-since / 0.13) : 0;
-    const kick = Math.min(1, wave.cw * grid + (1 - 0.5 * wave.cw) * 0.9 * atS(wave.on, now));
-    const div = wave.bpm > 120 ? 2 : 4, Ps = P / div; // 8ths at fast tempos, 16ths at slow ones
-    const sub = Math.floor((now - wave.ph) / Ps), sinceS = now - (wave.ph + sub * Ps);
-    const high = Math.min(1, atS(wave.busy, now) * (wave.cw * 0.8 * Math.exp(-sinceS / 0.05) + 0.3) * (0.6 + 0.4 * mid));
-    return { live: true, kick, mid, high };
+    update();
+    if (!playing || !an) return OFF;
+    return { live: true, kick: kEnv, mid, high };
   }
-
-  // the EQ at the live play position: measured if there's an analysis file, else spread from the bands
-  const NB = 16, spec = new Float32Array(NB);
-  function spectrum() {
-    if (!playing) return spec.fill(0);
-    if (real && real.spec) {
-      const x = (clock() + LEAD) * real.fps, i = Math.floor(x), fr = x - i, nb = real.nb, S = real.spec;
-      if (x < 0 || (i + 1) * nb >= S.length) return spec.fill(0);
-      for (let b = 0; b < NB; b++) {
-        const k = Math.min(nb - 1, Math.round((b * (nb - 1)) / (NB - 1)));
-        spec[b] = (S[i * nb + k] * (1 - fr) + S[(i + 1) * nb + k] * fr) / 255;
-      }
-      return spec;
-    }
-    const B = bands();
-    for (let b = 0; b < NB; b++) {
-      const u = b / (NB - 1);
-      spec[b] = B.kick * Math.max(0, 1 - u * 3.5) + B.mid * Math.max(0, 1 - Math.abs(u - 0.45) * 2.5) + B.high * Math.max(0, (u - 0.6) * 2.5);
-    }
-    return spec;
-  }
+  function spectrum() { update(); return spec; }
 
   // ── palette: 4 vivid, distinct colours from the artwork ──
   const rgb2hsl = (r, g, b) => {
@@ -205,5 +178,5 @@
     img.src = T[i].art;
   }
 
-  window.Beat = { bands, spectrum, loud, get palette() { return palette; } };
+  window.Beat = { bands, spectrum, loud: () => loudN, get palette() { return palette; } };
 })();

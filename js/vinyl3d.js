@@ -474,7 +474,7 @@ function frame() {
       const x = (j / Math.max(1, floating.length - 1)) * (spec.length - 1), k = Math.floor(x), fr = x - k;
       v = spec[k] * (1 - fr) + (spec[Math.min(spec.length - 1, k + 1)] || 0) * fr;
     }
-    r.eq += (v - r.eq) * Math.min(1, dt * (v > r.eq ? 40 : 12));
+    r.eq += (v - r.eq) * Math.min(1, dt * (v > r.eq ? 30 : 10));
   });
   for (const r of records) {
     if (r.state !== "float" || r.anim) r.eq += (0 - r.eq) * Math.min(1, dt * 8);
@@ -509,13 +509,13 @@ function frame() {
       tmpV.x += (dx / d) * pull * 0.4; tmpV.y += (dy / d) * pull * 0.4; tmpV.z += pull * 0.7;
       r.off.lerp(tmpV, Math.min(1, dt * 3.5));
       r.outer.position.copy(r.slot).add(r.off);
-      r.outer.position.y += bob(r, t) + r.hoverS * 0.1; r.outer.position.z += r.hoverS * 0.35 + r.eq * 0.55;
+      r.outer.position.y += bob(r, t) + r.hoverS * 0.1; r.outer.position.z += r.hoverS * 0.35 + r.eq * 0.3;
       // face just below the camera, turning toward the cursor while it's on stage
       faceTarget(look).lerp(curFront, curOn * 0.55);
       dummy.position.copy(r.outer.position); dummy.lookAt(look);
       wobble.set(r.lean.x * (1 - r.hoverS) + Math.sin(t * 0.7 + r.phase) * 0.07, r.lean.y * (1 - r.hoverS) + Math.cos(t * 0.6 + r.phase) * 0.1, r.lean.z * (1 - r.hoverS));
       r.outer.quaternion.slerp(dummy.quaternion.multiply(tmpQ.setFromEuler(wobble)), Math.min(1, dt * 4));
-      r.outer.scale.setScalar(r.size * (1 + r.hoverS * 0.18 + r.eq * 0.16));
+      r.outer.scale.setScalar(r.size * (1 + r.hoverS * 0.18 + r.eq * 0.1));
       if (!reduceMotion) r.spin.rotation.y += dt * (0.25 + r.hoverS * 2.5);
     }
   }
@@ -536,7 +536,7 @@ function frame() {
 
   // lights: the silver LED ring breathes, brighter while playing
   const pulse = 0.5 + 0.5 * Math.sin(t * (playing ? 2.2 : 1.1));
-  // visualiser: estimated kick / mid / high at the live play position (js/beat.js)
+  // visualiser: kick / mid / high, analysed live from the audio (js/beat.js)
   const B = window.Beat ? Beat.bands() : null;
   const live = !!(playing && landed && B && B.live);
   const kick = live ? B.kick : 0, mid = live ? B.mid : 0, high = live ? B.high : 0;

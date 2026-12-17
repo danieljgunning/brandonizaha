@@ -19,31 +19,31 @@
     document.documentElement.style.setProperty("--my", e.clientY + "px");
   });
 
-  // ── player (hidden SoundCloud widget driven by our own UI) ──
-  // The 3D scene (js/vinyl3d.js) listens for these window events:
+  // ── player: Brandon's own audio files (assets/audio/), played by one <audio> element ──
+  // The 3D scene (js/vinyl3d.js) and js/beat.js listen for these window events:
   //   player:track {index}   player:state {playing}   player:progress {f, dur}
-  //   player:waveform {index, samples (Float32Array 0–1, ~1800 loudness values across the track), dur}
-  // and calls window.Player.load(i) / window.Player.toggle() on clicks.
+  // and call window.Player.load(i) / window.Player.toggle() on clicks.
+  // js/beat.js analyses the sound live through Web Audio (window.Player.audio).
   const emit = (name, detail) => dispatchEvent(new CustomEvent(name, { detail }));
-  const iframe = $("#scWidget");
-  if (T.length) iframe.src = `https://w.soundcloud.com/player/?url=${encodeURIComponent("https://api.soundcloud.com/tracks/" + T[0].id)}&auto_play=false`;
-  const W = window.SC ? SC.Widget(iframe) : null;
-  let cur = -1, playing = false, dur = 0, ready = false, pendingPlay = false;
+  const audio = new Audio();
+  audio.preload = "metadata";
+  let cur = -1, playing = false;
 
   const ui = {
     title: $("#npTitle"), ring: $("#ring"), play: $("#playBtn"),
   };
 
   function setPlaying(p) {
+    if (p === playing) return;
     playing = p;
     ui.play.classList.toggle("playing", p);
     ui.play.setAttribute("aria-label", (p ? "Pause" : "Play") + (cur >= 0 ? ` ${T[cur].title}` : ""));
     emit("player:state", { playing: p });
+    if (p) requestAnimationFrame(tick);
   }
 
   function showTrack(i) {
-    const t = T[i];
-    ui.title.textContent = t.title;
+    ui.title.textContent = T[i].title;
     setProgress(0);
     document.querySelectorAll("#trackList button").forEach((b, j) => b.setAttribute("aria-current", j === i));
   }
@@ -53,54 +53,37 @@
     cur = (i + T.length) % T.length;
     showTrack(cur);
     emit("player:track", { index: cur });
-    if (!W) return;
-    setPlaying(false);
-    ready = false; pendingPlay = autoplay;
-    W.load(`https://api.soundcloud.com/tracks/${T[cur].id}`, {
-      auto_play: autoplay, show_artwork: false, visual: false,
-      callback: () => { ready = true; W.getDuration((d) => (dur = d)); if (pendingPlay) W.play(); loadWave(cur); },
-    });
+    audio.src = T[cur].audio;
+    if (autoplay) play();
   }
 
-  // the track's loudness waveform from SoundCloud (the audio itself plays in SoundCloud's
-  // iframe, so it can't be analysed directly); the visualiser reads it at the play position
-  const waves = {};
-  function loadWave(i) {
-    const send = (w) => i === cur && emit("player:waveform", { index: i, ...w });
-    if (waves[i]) return send(waves[i]);
-    W.getCurrentSound(async (snd) => {
-      try {
-        if (!snd || !snd.waveform_url) return;
-        const j = await fetch(snd.waveform_url.replace(/\.png$/, ".json")).then((r) => r.json());
-        const h = j.height || Math.max(...j.samples) || 1;
-        waves[i] = { samples: Float32Array.from(j.samples, (v) => v / h), dur: snd.duration };
-        send(waves[i]);
-      } catch { /* no waveform: the visualiser just idles */ }
-    });
+  function play() {
+    emit("player:gesture", {}); // lets js/beat.js start its AudioContext inside the click
+    audio.play().catch(() => setPlaying(false));
   }
 
   function toggle() {
     if (cur < 0) return load(0);
-    if (!W || !ready) return;
-    playing ? W.pause() : W.play();
+    audio.paused ? play() : audio.pause();
   }
 
   function setProgress(f) {
-    f = Math.max(0, Math.min(1, f));
+    f = Math.max(0, Math.min(1, f || 0));
     ui.ring.style.strokeDashoffset = 1 - f;
-    emit("player:progress", { f, dur });
+    emit("player:progress", { f, dur: (audio.duration || 0) * 1000 });
+  }
+  // progress every frame while playing (smooth ring and tonearm)
+  function tick() {
+    if (!playing) return;
+    if (audio.duration) setProgress(audio.currentTime / audio.duration);
+    requestAnimationFrame(tick);
   }
 
-  if (W) {
-    W.bind(SC.Widget.Events.PLAY, () => setPlaying(true));
-    W.bind(SC.Widget.Events.PAUSE, () => setPlaying(false));
-    W.bind(SC.Widget.Events.FINISH, () => { setPlaying(false); load(cur + 1); });
-    W.bind(SC.Widget.Events.PLAY_PROGRESS, (e) => {
-      if (dur) setProgress(e.currentPosition / dur);
-    });
-  }
+  audio.addEventListener("playing", () => setPlaying(true));
+  audio.addEventListener("pause", () => setPlaying(false));
+  audio.addEventListener("ended", () => { setPlaying(false); load(cur + 1); });
 
-  window.Player = { load, toggle, get current() { return cur; }, get playing() { return playing; } };
+  window.Player = { load, toggle, audio, get current() { return cur; }, get playing() { return playing; } };
 
   // accessible track list (visually hidden; shown as a plain list if WebGL is unavailable)
   $("#trackList").innerHTML = T.map((t, i) =>
